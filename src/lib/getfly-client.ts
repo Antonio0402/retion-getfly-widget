@@ -1,0 +1,323 @@
+import type {
+  GetflyAccountDetail,
+  GetflyAccountListResponse,
+  GetflyAccountType,
+  GetflyCountry,
+  GetflyCreatePayload,
+  GetflyCustomField,
+  GetflyDistrict,
+  GetflyIndustry,
+  GetflyMetadataBundle,
+  GetflyProvince,
+  GetflyRelation,
+  GetflySource,
+  GetflyUpdatePayload,
+} from '@/types/getfly';
+
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const metadataCache = new Map<string, CacheEntry<unknown>>();
+
+export class GetflyConfigError extends Error {
+  public readonly status = 503;
+
+  constructor(
+    message = 'Chưa cấu hình GETFLY_BASE_URL hoặc GETFLY_API_KEY trên máy chủ.'
+  ) {
+    super(message);
+    this.name = 'GetflyConfigError';
+  }
+}
+
+export class GetflyApiError extends Error {
+  public readonly status: number;
+  public readonly details?: unknown;
+
+  constructor(message: string, status: number, details?: unknown) {
+    super(message);
+    this.name = 'GetflyApiError';
+    this.status = status;
+    this.details = details;
+  }
+}
+
+export function clearGetflyCache(): void {
+  metadataCache.clear();
+}
+
+export function getGetflyConfig(): { baseUrl: string; apiKey: string } {
+  const rawBaseUrl = process.env.GETFLY_BASE_URL?.trim() ?? '';
+  const apiKey = process.env.GETFLY_API_KEY?.trim() ?? '';
+
+  if (!rawBaseUrl || !apiKey) {
+    throw new GetflyConfigError();
+  }
+
+  return {
+    baseUrl: rawBaseUrl.replace(/\/+$/, ''),
+    apiKey,
+  };
+}
+
+function getCached<T>(key: string): T | null {
+  const entry = metadataCache.get(key);
+  if (!entry) {
+    return null;
+  }
+  if (Date.now() > entry.expiresAt) {
+    metadataCache.delete(key);
+    return null;
+  }
+  return entry.value as T;
+}
+
+function setCached<T>(key: string, value: T): void {
+  metadataCache.set(key, {
+    value,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+}
+
+function mapHttpErrorMessage(status: number, fallbackMessage?: string): string {
+  switch (status) {
+    case 400:
+      return fallbackMessage || 'Dữ liệu gửi sang Getfly CRM không hợp lệ (400).';
+    case 401:
+      return 'Getfly API Key không hợp lệ hoặc bị thiếu (401).';
+    case 403:
+      return 'Getfly CRM từ chối quyền truy cập phương thức này (403).';
+    case 404:
+      return 'Không tìm thấy tài nguyên yêu cầu trên Getfly CRM (404).';
+    case 500:
+      return 'Hệ thống Getfly CRM đang gặp lỗi máy chủ (500).';
+    default:
+      return fallbackMessage || `Lỗi kết nối Getfly CRM (HTTP ${status}).`;
+  }
+}
+
+async function getflyRequest<T>(
+  path: string,
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    body?: unknown;
+  } = {}
+): Promise<T> {
+  const { baseUrl, apiKey } = getGetflyConfig();
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = `${baseUrl}/api/v3${normalizedPath}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: options.method ?? 'GET',
+      headers: {
+        'X-API-KEY': apiKey,
+        'Content-Type': 'application/json',
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      cache: 'no-store',
+    });
+  } catch (error) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === 'TimeoutError' || error.name === 'AbortError');
+    throw new GetflyApiError(
+      isTimeout
+        ? 'Hết thời gian chờ phản hồi từ Getfly CRM.'
+        : 'Không thể kết nối tới máy chủ Getfly CRM.',
+      502,
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+
+  const rawText = await response.text();
+  let parsed: unknown = null;
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = rawText;
+    }
+  }
+
+  if (!response.ok) {
+    const serverMessage =
+      parsed &&
+      typeof parsed === 'object' &&
+      'message' in parsed &&
+      typeof (parsed as { message?: unknown }).message === 'string'
+        ? (parsed as { message: string }).message
+        : undefined;
+
+    throw new GetflyApiError(
+      mapHttpErrorMessage(response.status, serverMessage),
+      response.status,
+      parsed
+    );
+  }
+
+  return parsed as T;
+}
+
+async function getCachedArray<T>(key: string, path: string): Promise<T[]> {
+  const cached = getCached<T[]>(key);
+  if (cached) {
+    return cached;
+  }
+
+  const data = await getflyRequest<unknown>(path);
+  let items: T[] = [];
+  if (Array.isArray(data)) {
+    items = data as T[];
+  } else if (
+    data &&
+    typeof data === 'object' &&
+    'records' in data &&
+    Array.isArray((data as { records?: unknown }).records)
+  ) {
+    items = (data as { records: T[] }).records;
+  } else if (
+    data &&
+    typeof data === 'object' &&
+    'data' in data &&
+    Array.isArray((data as { data?: unknown }).data)
+  ) {
+    items = (data as { data: T[] }).data;
+  }
+
+  setCached(key, items);
+  return items;
+}
+
+export async function searchAccounts(
+  q: string,
+  limit = 10,
+  page = 1
+): Promise<GetflyAccountListResponse> {
+  const params = new URLSearchParams({
+    q: q.trim(),
+    limit: String(limit),
+    page: String(page),
+  });
+  const result = await getflyRequest<GetflyAccountListResponse>(
+    `/accounts?${params.toString()}`
+  );
+  return {
+    records: Array.isArray(result?.records) ? result.records : [],
+    pagination: result?.pagination ?? {
+      page,
+      total_record: 0,
+      total_page: 0,
+    },
+  };
+}
+
+export async function getAccountDetail(
+  id: string,
+  customFieldList?: string[]
+): Promise<GetflyAccountDetail> {
+  const cleanId = id.trim();
+  const query =
+    customFieldList && customFieldList.length > 0
+      ? `?custom_field_list=${encodeURIComponent(customFieldList.join(','))}`
+      : '';
+  return getflyRequest<GetflyAccountDetail>(
+    `/account/${encodeURIComponent(cleanId)}${query}`
+  );
+}
+
+export async function createAccount(
+  payload: GetflyCreatePayload
+): Promise<unknown> {
+  return getflyRequest<unknown>('/account', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateAccount(
+  id: string,
+  payload: GetflyUpdatePayload
+): Promise<unknown> {
+  const cleanId = id.trim();
+  return getflyRequest<unknown>(`/account/${encodeURIComponent(cleanId)}`, {
+    method: 'PUT',
+    body: payload,
+  });
+}
+
+export async function getProvinces(countryId: string): Promise<GetflyProvince[]> {
+  const cleanCountryId = countryId.trim();
+  if (!cleanCountryId) {
+    return [];
+  }
+  return getCachedArray<GetflyProvince>(
+    `provinces:${cleanCountryId}`,
+    `/configs/provinces?country_id=${encodeURIComponent(cleanCountryId)}`
+  );
+}
+
+export async function getDistricts(
+  provinceId: string
+): Promise<GetflyDistrict[]> {
+  const cleanProvinceId = provinceId.trim();
+  if (!cleanProvinceId) {
+    return [];
+  }
+  return getCachedArray<GetflyDistrict>(
+    `districts:${cleanProvinceId}`,
+    `/configs/districts?province_id=${encodeURIComponent(cleanProvinceId)}`
+  );
+}
+
+export async function getAllMetadata(): Promise<GetflyMetadataBundle> {
+  const [typesRes, industriesRes, sourcesRes, relationsRes, fieldsRes, countriesRes] =
+    await Promise.allSettled([
+      getCachedArray<GetflyAccountType>('types', '/account/types'),
+      getCachedArray<GetflyIndustry>('industries', '/account/industries'),
+      getCachedArray<GetflySource>('sources', '/account/account_sources'),
+      getCachedArray<GetflyRelation>('relations', '/account/relations'),
+      getCachedArray<GetflyCustomField>(
+        'custom_fields',
+        '/account/custom_fields'
+      ),
+      getCachedArray<GetflyCountry>('countries', '/configs/countries'),
+    ]);
+
+  const warnings: string[] = [];
+
+  const unwrap = <T>(
+    result: PromiseSettledResult<T[]>,
+    label: string
+  ): T[] => {
+    if (result.status === 'fulfilled') {
+      return result.value;
+    }
+    if (result.reason instanceof GetflyConfigError) {
+      throw result.reason;
+    }
+    const reasonMsg =
+      result.reason instanceof Error
+        ? result.reason.message
+        : 'Không tải được dữ liệu';
+    warnings.push(`${label}: ${reasonMsg}`);
+    return [];
+  };
+
+  return {
+    types: unwrap(typesRes, 'Nhóm khách hàng'),
+    industries: unwrap(industriesRes, 'Ngành kinh doanh'),
+    sources: unwrap(sourcesRes, 'Nguồn khách hàng'),
+    relations: unwrap(relationsRes, 'Mối quan hệ'),
+    customFields: unwrap(fieldsRes, 'Trường tùy chỉnh'),
+    countries: unwrap(countriesRes, 'Quốc gia'),
+    warnings,
+  };
+}

@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+/**
+ * Validates YYYY-MM-DD (HTML date input) or DD/MM/YYYY (Getfly format) when non-empty.
+ */
+const birthdayStringSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) =>
+      val === '' ||
+      /^\d{4}-\d{2}-\d{2}$/.test(val) ||
+      /^\d{2}\/\d{2}\/\d{4}$/.test(val),
+    {
+      message: 'Ngày sinh phải đúng định dạng YYYY-MM-DD hoặc DD/MM/YYYY',
+    }
+  );
+
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .refine((val) => val === '' || z.string().email().safeParse(val).success, {
+    message: 'Email không đúng định dạng',
+  });
+
+export const contactInputSchema = z.object({
+  contact_id: z.string().trim().optional(),
+  first_name: z.string().trim().min(1, 'Tên người liên hệ là bắt buộc'),
+  email: optionalEmailSchema.optional(),
+  phone_home: z.string().trim().optional(),
+  title: z.string().trim().optional(),
+});
+
+export const accountInputSchema = z.object({
+  account_name: z.string().trim().min(1, 'Tên khách hàng là bắt buộc'),
+  phone_office: z.string().trim().optional(),
+  email: optionalEmailSchema.optional(),
+  gender: z.union([z.literal(1), z.literal(2)]).optional(),
+  billing_address_street: z.string().trim().optional(),
+  birthday: birthdayStringSchema.optional(),
+  account_type: z.string().trim().optional(),
+  industry: z.union([z.number().int().positive(), z.string().trim()]).optional(),
+  country_id: z.number().int().positive().optional(),
+  province_id: z.number().int().positive().optional(),
+  district_id: z.number().int().positive().optional(),
+});
+
+export const accountUpdateInputSchema = accountInputSchema
+  .omit({ industry: true })
+  .extend({
+    industry_id: z.number().int().positive().optional(),
+  });
+
+export const referrerSchema = z.object({
+  utm_source: z.string().trim().optional(),
+  utm_campaign: z.string().trim().optional(),
+});
+
+export const customFieldsRecordSchema = z.record(
+  z.string(),
+  z.union([z.string(), z.number()])
+);
+
+export const createAccountSchema = z.object({
+  account: accountInputSchema,
+  contacts: z.array(contactInputSchema).optional(),
+  referrer: referrerSchema.optional(),
+  custom_fields: customFieldsRecordSchema.optional(),
+});
+
+export const updateAccountSchema = z.object({
+  account: accountUpdateInputSchema,
+  contacts: z.array(contactInputSchema).optional(),
+  referrer: referrerSchema.optional(),
+  custom_fields: customFieldsRecordSchema.optional(),
+});
+
+export const searchQuerySchema = z.object({
+  q: z.string().trim().min(1, 'Từ khóa tìm kiếm không được để trống'),
+});
