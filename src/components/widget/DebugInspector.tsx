@@ -7,10 +7,15 @@ import type { DebugEventEntry, RetionCustomerInfo } from '@/types/retion';
 interface DebugInspectorProps {
   events: DebugEventEntry[];
   customerInfo: RetionCustomerInfo | null;
+  defaultOpen?: boolean;
 }
 
-export function DebugInspector({ events, customerInfo }: DebugInspectorProps) {
-  const [open, setOpen] = useState(false);
+export function DebugInspector({
+  events,
+  customerInfo,
+  defaultOpen = false,
+}: DebugInspectorProps) {
+  const [open, setOpen] = useState(defaultOpen);
 
   return (
     <section className="rounded-xl border border-slate-200 bg-slate-900 text-slate-100">

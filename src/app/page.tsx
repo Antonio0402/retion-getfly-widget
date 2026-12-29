@@ -12,29 +12,18 @@ import {
   Settings,
 } from "lucide-react";
 
-interface HealthStatus {
-  ok: boolean;
-  getflyConfigured: boolean;
-  getflyBaseUrl: string | null;
-  retionSecretConfigured: boolean;
-  retionDecodeEndpointConfigured: boolean;
-  requiresPasscode: boolean;
-  mockModeEnabled: boolean;
-}
+import { useHealthQuery } from "@/hooks/useGetflyQueries";
 
 export default function SetupHomePage() {
   const [origin, setOrigin] = useState<string>(
     "https://your-domain.vercel.app",
   );
-  const [health, setHealth] = useState<HealthStatus | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const healthQuery = useHealthQuery();
+  const health = healthQuery.data ?? null;
 
   useEffect(() => {
     setOrigin(window.location.origin);
-    fetch("/api/health")
-      .then((res) => res.json())
-      .then((data: HealthStatus) => setHealth(data))
-      .catch(() => setHealth(null));
   }, []);
 
   const widgetUrl = `${origin}/widget`;
@@ -177,11 +166,11 @@ export default function SetupHomePage() {
                   Retion Secret &amp; Giải mã Token
                 </p>
                 <p className="mt-0.5 text-xs text-slate-600">
-                  {health?.retionDecodeEndpointConfigured
-                    ? "Đã bật RETION_DECODE_ENDPOINT"
-                    : health?.retionSecretConfigured
-                      ? "Đã có RETION_SECRET_KEY (đọc JWT payload)"
-                      : "Chưa cấu hình Secret (vẫn dùng được Debug Inspector & Mock Mode)"}
+                  {health?.retionSecretConfigured
+                    ? "Đã bật giải mã Retion v2 (client_info)"
+                    : health?.retionDecodeEndpointConfigured
+                      ? "Đã bật RETION_DECODE_ENDPOINT"
+                      : "Chưa cấu hình RETION_SECRET_KEY (chỉ dùng Mock/Debug)"}
                 </p>
               </div>
             </div>
@@ -206,6 +195,11 @@ export default function SetupHomePage() {
                 Ghi chú
               </em>{" "}
               và bật tùy chọn <strong>Sử dụng postMessage</strong>.
+            </li>
+            <li>
+              Giao diện widget được tối ưu cho khung PC{" "}
+              <strong>395 &times; 300</strong>, dùng modal/popover nội bộ không
+              dùng mini-app router.
             </li>
           </ul>
         </section>

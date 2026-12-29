@@ -76,5 +76,38 @@ export const updateAccountSchema = z.object({
 });
 
 export const searchQuerySchema = z.object({
-  q: z.string().trim().min(1, 'Từ khóa tìm kiếm không được để trống'),
+  phone: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập số điện thoại cần tìm')
+    .refine(
+      (val) => {
+        if (!/^[+\d\s().-]+$/.test(val)) {
+          return false;
+        }
+        const digits = val.replace(/\D/g, '');
+        return digits.length >= 8 && digits.length <= 15;
+      },
+      { message: 'Số điện thoại không hợp lệ (cần 8–15 chữ số)' }
+    ),
+  limit: z.coerce.number().int().min(1).max(9).default(8),
+  page: z.coerce.number().int().min(1).default(1),
 });
+
+export const retionOAuthSchema = z.object({
+  access_token: z.string().trim().min(1, 'Thiếu access_token từ Retion.'),
+  token_partner: z.string().trim().optional(),
+  passcode: z.string().trim().optional(),
+});
+
+export const retionResolveSchema = z
+  .object({
+    partner_token: z.string().trim().optional(),
+    access_token: z.string().trim().optional(),
+    client_id: z.string().trim().optional(),
+    message_id: z.string().trim().optional(),
+    comment_id: z.string().trim().optional(),
+  })
+  .refine((data) => Boolean(data.partner_token || data.access_token), {
+    message: 'Thiếu partner_token hoặc access_token để giải mã.',
+  });

@@ -1,6 +1,9 @@
 'use client';
 
-import { resolveCustomFieldOption } from '@/lib/mappers';
+import {
+  getActiveCustomFieldOptions,
+  resolveCustomFieldControlType,
+} from '@/lib/mappers';
 import type { GetflyCustomField } from '@/types/getfly';
 
 interface DynamicCustomFieldsProps {
@@ -26,10 +29,13 @@ export function DynamicCustomFields({
 
       <div className="mt-2.5 space-y-2.5">
         {definitions.map((field) => {
-          const label = field.field_description || field.field_name;
+          const label = (field.field_description || field.field_name).trim();
           const currentValue = values[field.field_name];
+          const controlType = resolveCustomFieldControlType(
+            field.field_htmltype
+          );
 
-          if (field.field_htmltype === 'checkbox') {
+          if (controlType === 'checkbox') {
             const checked = currentValue === true || currentValue === '1';
             return (
               <label
@@ -47,32 +53,36 @@ export function DynamicCustomFields({
             );
           }
 
-          if (field.field_htmltype === 'select') {
+          if (controlType === 'select') {
+            const selectedValue =
+              typeof currentValue === 'string' ? currentValue : '';
+            const activeOptions = getActiveCustomFieldOptions(
+              field.options,
+              selectedValue
+            );
+
             return (
               <div key={field.field_id}>
                 <label className="mb-1 block text-[11px] font-medium text-slate-600">
                   {label}
                 </label>
                 <select
-                  value={typeof currentValue === 'string' ? currentValue : ''}
+                  value={selectedValue}
                   onChange={(e) => onChange(field.field_name, e.target.value)}
                   className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
                 >
                   <option value="">-- Chọn --</option>
-                  {(field.options ?? []).map((opt, idx) => {
-                    const resolved = resolveCustomFieldOption(opt);
-                    return (
-                      <option key={`${resolved.id}-${idx}`} value={resolved.id}>
-                        {resolved.label}
-                      </option>
-                    );
-                  })}
+                  {activeOptions.map((opt, idx) => (
+                    <option key={`${opt.id}-${idx}`} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             );
           }
 
-          if (field.field_htmltype === 'textarea') {
+          if (controlType === 'textarea') {
             return (
               <div key={field.field_id}>
                 <label className="mb-1 block text-[11px] font-medium text-slate-600">
@@ -94,12 +104,10 @@ export function DynamicCustomFields({
                 {label}
               </label>
               <input
-                type={field.field_htmltype === 'href' ? 'url' : 'text'}
+                type={controlType}
                 value={typeof currentValue === 'string' ? currentValue : ''}
                 onChange={(e) => onChange(field.field_name, e.target.value)}
-                placeholder={
-                  field.field_htmltype === 'href' ? 'https://...' : ''
-                }
+                placeholder={controlType === 'url' ? 'https://...' : ''}
                 className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
               />
             </div>

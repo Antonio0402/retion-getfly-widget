@@ -141,6 +141,110 @@ export function parseBirthdayFromGetfly(raw?: string | null): string {
 }
 
 /**
+ * Converts HTML datetime-local ("YYYY-MM-DDTHH:mm") to Getfly format ("DD/MM/YYYY HH:mm").
+ * Passes through strings already formatted as "DD/MM/YYYY HH:mm(:ss)?".
+ */
+export function formatDateTimeToGetfly(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return '';
+  }
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/.exec(
+    trimmed
+  );
+  if (isoMatch) {
+    const [, year, month, day, hour, minute] = isoMatch;
+    return `${day}/${month}/${year} ${hour}:${minute}`;
+  }
+
+  const dmyMatch = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})(?::\d{2})?$/.exec(
+    trimmed
+  );
+  if (dmyMatch) {
+    const [, day, month, year, hour, minute] = dmyMatch;
+    return `${day}/${month}/${year} ${hour}:${minute}`;
+  }
+
+  return trimmed;
+}
+
+/**
+ * Converts Getfly datetime strings into HTML datetime-local format ("YYYY-MM-DDTHH:mm"),
+ * returning "" for empty or zeroed sentinel values.
+ */
+export function parseDateTimeFromGetfly(raw?: string | null): string {
+  const trimmed = (raw ?? '').trim();
+  if (
+    !trimmed ||
+    trimmed === '0000-00-00' ||
+    trimmed === '0000-00-00 00:00:00' ||
+    trimmed === '00/00/0000'
+  ) {
+    return '';
+  }
+
+  const isoDateTimeMatch =
+    /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?/.exec(trimmed);
+  if (isoDateTimeMatch) {
+    const [, year, month, day, hour, minute] = isoDateTimeMatch;
+    return `${year}-${month}-${day}T${hour}:${minute}`;
+  }
+
+  const dmyDateTimeMatch =
+    /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})(?::\d{2})?/.exec(trimmed);
+  if (dmyDateTimeMatch) {
+    const [, day, month, year, hour, minute] = dmyDateTimeMatch;
+    return `${year}-${month}-${day}T${hour}:${minute}`;
+  }
+
+  const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (isoDateMatch) {
+    return `${isoDateMatch[1]}-${isoDateMatch[2]}-${isoDateMatch[3]}T00:00`;
+  }
+
+  const dmyDateMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(trimmed);
+  if (dmyDateMatch) {
+    const [, day, month, year] = dmyDateMatch;
+    return `${year}-${month}-${day}T00:00`;
+  }
+
+  return '';
+}
+
+export type CustomFieldControlType =
+  | 'select'
+  | 'datetime-local'
+  | 'textarea'
+  | 'checkbox'
+  | 'url'
+  | 'text';
+
+/**
+ * Maps a Getfly `field_htmltype` string to the matching HTML control type.
+ */
+export function resolveCustomFieldControlType(
+  htmlType?: string
+): CustomFieldControlType {
+  switch ((htmlType ?? '').trim().toLowerCase()) {
+    case 'select':
+      return 'select';
+    case 'datetime':
+      return 'datetime-local';
+    case 'textarea':
+      return 'textarea';
+    case 'checkbox':
+      return 'checkbox';
+    case 'href':
+      return 'url';
+    case 'textinput':
+    case 'input':
+    default:
+      return 'text';
+  }
+}
+
+/**
  * Normalizes a Getfly custom field select option into { id, label }.
  */
 export function resolveCustomFieldOption(option: GetflyCustomFieldOption): {
@@ -148,13 +252,39 @@ export function resolveCustomFieldOption(option: GetflyCustomFieldOption): {
   label: string;
 } {
   const rawId =
-    option.list_option_id ?? option.option_id ?? option.id ?? option.value ?? '';
+    option.list_option_id ?? option.option_id ?? option.value ?? '';
   const rawLabel =
-    option.name ?? option.label ?? option.title ?? String(rawId);
+    option.list_value ??
+    option.name ??
+    option.label ??
+    option.title ??
+    String(rawId);
   return {
     id: String(rawId),
-    label: String(rawLabel),
+    label: String(rawLabel).trim(),
   };
+}
+
+/**
+ * Returns active custom field options (invalid !== "1"), preserving `selectedId`
+ * so historical values remain visible when editing an existing account.
+ */
+export function getActiveCustomFieldOptions(
+  options: GetflyCustomFieldOption[] = [],
+  selectedId?: string
+): Array<{ id: string; label: string }> {
+  const result: Array<{ id: string; label: string }> = [];
+
+  for (const option of options) {
+    const resolved = resolveCustomFieldOption(option);
+    const isInvalid = String(option.invalid ?? '0').trim() === '1';
+    if (isInvalid && resolved.id !== selectedId) {
+      continue;
+    }
+    result.push(resolved);
+  }
+
+  return result;
 }
 
 function serializeContacts(contacts: WidgetContactRow[]): GetflyContactInput[] {
@@ -206,6 +336,10 @@ function serializeCustomFields(
 
     if (def?.field_htmltype === 'select' && /^\d+$/.test(trimmed)) {
       result[key] = Number(trimmed);
+    } else if (
+      resolveCustomFieldControlType(def?.field_htmltype) === 'datetime-local'
+    ) {
+      result[key] = formatDateTimeToGetfly(trimmed);
     } else {
       result[key] = trimmed;
     }
@@ -387,9 +521,14 @@ export function mapAccountDetailToForm(
   const customFields: Record<string, string | boolean> = {};
   for (const field of customFieldDefs) {
     const rawVal = info[field.field_name];
-    if (field.field_htmltype === 'checkbox') {
+    const controlType = resolveCustomFieldControlType(field.field_htmltype);
+    if (controlType === 'checkbox') {
       customFields[field.field_name] =
         rawVal === true || rawVal === 1 || rawVal === '1';
+    } else if (controlType === 'datetime-local') {
+      customFields[field.field_name] = parseDateTimeFromGetfly(
+        rawVal !== null && rawVal !== undefined ? String(rawVal) : ''
+      );
     } else if (rawVal !== null && rawVal !== undefined) {
       customFields[field.field_name] = String(rawVal);
     } else {

@@ -1,10 +1,47 @@
 import type { RetionCustomerInfo } from '@/types/retion';
 
+export const DEFAULT_RETION_APP_API_BASE =
+  'https://chatbox-app.botbanhang.vn/v1';
+export const DEFAULT_RETION_APP_V2_API_BASE =
+  'https://chatbox-app-v2.botbanhang.vn';
+
+export interface ResolveRetionTokenInput {
+  partnerToken?: string;
+  accessToken?: string;
+  clientId?: string;
+  messageId?: string;
+  commentId?: string;
+}
+
 export interface ResolveRetionTokenResult {
   customerInfo: RetionCustomerInfo | null;
   decodedRaw: unknown;
-  source: 'decode_endpoint' | 'jwt_payload' | 'unparsed';
+  source:
+    | 'v2_client_info'
+    | 'v1_partner_auth'
+    | 'decode_endpoint'
+    | 'jwt_payload'
+    | 'unparsed';
   warning?: string;
+}
+
+export interface RetionOAuthResult {
+  ok: boolean;
+  status: number;
+  data: unknown;
+  error?: string;
+}
+
+function getRetionAppBase(): string {
+  return (
+    process.env.RETION_APP_API_BASE?.trim() || DEFAULT_RETION_APP_API_BASE
+  ).replace(/\/+$/, '');
+}
+
+function getRetionAppV2Base(): string {
+  return (
+    process.env.RETION_APP_V2_API_BASE?.trim() || DEFAULT_RETION_APP_V2_API_BASE
+  ).replace(/\/+$/, '');
 }
 
 function decodeBase64UrlJson(segment: string): unknown {
@@ -13,6 +50,18 @@ function decodeBase64UrlJson(segment: string): unknown {
   const padded = normalized + '='.repeat(padding);
   const jsonText = Buffer.from(padded, 'base64').toString('utf8');
   return JSON.parse(jsonText);
+}
+
+function isCustomerInfoShape(value: unknown): value is RetionCustomerInfo {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return Boolean(
+    (record.public_profile && typeof record.public_profile === 'object') ||
+      (record.conversation_contact &&
+        typeof record.conversation_contact === 'object')
+  );
 }
 
 function mapDecodedPayloadToCustomerInfo(
@@ -24,26 +73,17 @@ function mapDecodedPayloadToCustomerInfo(
 
   const record = decoded as Record<string, unknown>;
 
-  // Direct CustomerInfo shape returned by bbh-chatbox-widget or decode API.
-  if (
-    'public_profile' in record &&
-    record.public_profile &&
-    typeof record.public_profile === 'object'
-  ) {
-    return record as unknown as RetionCustomerInfo;
+  // Direct CustomerInfo shape returned by Retion widget APIs.
+  if (isCustomerInfoShape(record)) {
+    return record;
   }
 
-  // Wrapped { data: CustomerInfo } shape.
-  if (
-    'data' in record &&
-    record.data &&
-    typeof record.data === 'object' &&
-    'public_profile' in (record.data as Record<string, unknown>)
-  ) {
-    return record.data as RetionCustomerInfo;
+  // Wrapped { code: 200, data: CustomerInfo } shape.
+  if ('data' in record && isCustomerInfoShape(record.data)) {
+    return record.data;
   }
 
-  // Flat JWT claims fallback if Retion Chat V3 encodes flat fields directly.
+  // Flat JWT claims fallback if Retion encodes flat fields directly.
   const clientName =
     typeof record.client_name === 'string'
       ? record.client_name
@@ -113,28 +153,177 @@ function mapDecodedPayloadToCustomerInfo(
   return null;
 }
 
+function extractErrorMessage(raw: unknown, status: number): string {
+  if (raw && typeof raw === 'object') {
+    const record = raw as Record<string, unknown>;
+    if (typeof record.message === 'string' && record.message.trim()) {
+      return record.message.trim();
+    }
+    if (typeof record.error === 'string' && record.error.trim()) {
+      return record.error.trim();
+    }
+  }
+  return `Retion API trả về HTTP ${status}.`;
+}
+
 /**
- * Resolves a Retion widget access_token into CustomerInfo + raw decoded payload
- * for the Debug Inspector. Uses RETION_DECODE_ENDPOINT + RETION_SECRET_KEY when
- * configured, otherwise inspects JWT/base64url payload safely.
+ * Completes widget installation OAuth on Retion, matching SDK v1.0.13
+ * `WIDGET.oAuth()` without exposing secrets to the browser.
+ */
+export async function completeRetionOAuth(params: {
+  accessToken: string;
+  tokenPartner?: string;
+}): Promise<RetionOAuthResult> {
+  const cleanToken = params.accessToken.trim();
+  if (!cleanToken) {
+    return {
+      ok: false,
+      status: 400,
+      data: null,
+      error: 'Thiếu access_token từ Retion.',
+    };
+  }
+
+  const endpoint = `${getRetionAppBase()}/app/app-installed/update`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        access_token: cleanToken,
+        token_partner: params.tokenPartner?.trim() || 'active',
+        _type: 'oauth-access-token',
+      }),
+      signal: AbortSignal.timeout(10_000),
+      cache: 'no-store',
+    });
+
+    const raw = (await response.json().catch(() => null)) as unknown;
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        data: raw,
+        error: extractErrorMessage(raw, response.status),
+      };
+    }
+
+    return {
+      ok: true,
+      status: response.status,
+      data: raw,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 502,
+      data: null,
+      error:
+        error instanceof Error &&
+        (error.name === 'TimeoutError' || error.name === 'AbortError')
+          ? 'Hết thời gian chờ phản hồi OAuth từ Retion.'
+          : 'Không thể kết nối tới máy chủ OAuth của Retion.',
+    };
+  }
+}
+
+/**
+ * Resolves Retion widget context into CustomerInfo + raw decoded payload.
+ * Order:
+ * 1. v2 `partner/widget/client_info` (partner_token + RETION_SECRET_KEY)
+ * 2. Custom `RETION_DECODE_ENDPOINT` override if configured
+ * 3. Legacy v1 `service/partner-authenticate` (access_token + RETION_SECRET_KEY)
+ * 4. Safe JWT/base64url payload inspection fallback
  */
 export async function resolveRetionToken(
-  accessToken: string
+  input: string | ResolveRetionTokenInput
 ): Promise<ResolveRetionTokenResult> {
-  const token = accessToken.trim();
-  if (!token) {
+  const normalized: ResolveRetionTokenInput =
+    typeof input === 'string' ? { accessToken: input } : input;
+
+  const partnerToken = normalized.partnerToken?.trim() ?? '';
+  const accessToken = normalized.accessToken?.trim() ?? '';
+  const clientId = normalized.clientId?.trim() ?? '';
+  const messageId = normalized.messageId?.trim() ?? '';
+  const commentId = normalized.commentId?.trim() ?? '';
+
+  if (!partnerToken && !accessToken) {
     return {
       customerInfo: null,
       decodedRaw: null,
       source: 'unparsed',
-      warning: 'Không có access_token từ Retion.',
+      warning: 'Không có partner_token hoặc access_token từ Retion.',
     };
   }
 
   const decodeEndpoint = process.env.RETION_DECODE_ENDPOINT?.trim() ?? '';
   const secretKey = process.env.RETION_SECRET_KEY?.trim() ?? '';
 
+  // 1. Retion SDK v1.0.13 v2 endpoint (keeps RETION_SECRET_KEY server-side).
+  if (partnerToken && secretKey) {
+    const endpoint = `${getRetionAppV2Base()}/partner/widget/client_info`;
+    const body: Record<string, string> = {
+      access_token: partnerToken,
+      secret_key: secretKey,
+    };
+    if (clientId) body.client_id = clientId;
+    if (messageId) body.message_id = messageId;
+    if (commentId) body.comment_id = commentId;
+
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+        cache: 'no-store',
+      });
+
+      const raw = (await response.json().catch(() => null)) as unknown;
+      if (response.ok && raw) {
+        const customerInfo = mapDecodedPayloadToCustomerInfo(raw);
+        return {
+          customerInfo,
+          decodedRaw: raw,
+          source: 'v2_client_info',
+          ...(customerInfo
+            ? {}
+            : {
+                warning:
+                  'Đã nhận phản hồi từ Retion v2 client_info nhưng cấu trúc khác chuẩn CustomerInfo. Xem Debug Inspector để đối chiếu.',
+              }),
+        };
+      }
+
+      return {
+        customerInfo: null,
+        decodedRaw: raw,
+        source: 'v2_client_info',
+        warning: extractErrorMessage(raw, response.status),
+      };
+    } catch (error) {
+      return {
+        customerInfo: null,
+        decodedRaw: {
+          error: error instanceof Error ? error.message : String(error),
+        },
+        source: 'v2_client_info',
+        warning: 'Không gọi được Retion v2 client_info.',
+      };
+    }
+  }
+
+  // 2. Optional custom decode endpoint override.
   if (decodeEndpoint) {
+    const body: Record<string, string> = {
+      access_token: partnerToken || accessToken,
+    };
+    if (clientId) body.client_id = clientId;
+    if (secretKey) body.chatbox_secret_key = secretKey;
+
     try {
       const response = await fetch(decodeEndpoint, {
         method: 'POST',
@@ -142,10 +331,7 @@ export async function resolveRetionToken(
           'Content-Type': 'application/json',
           ...(secretKey ? { 'x-secret-key': secretKey } : {}),
         },
-        body: JSON.stringify({
-          access_token: token,
-          ...(secretKey ? { chatbox_secret_key: secretKey } : {}),
-        }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(10_000),
         cache: 'no-store',
       });
@@ -184,8 +370,58 @@ export async function resolveRetionToken(
     }
   }
 
-  // Try decoding JWT middle segment or raw base64url JSON payload.
-  const segments = token.split('.');
+  // 3. Legacy Retion v1 fallback when only access_token is provided.
+  if (accessToken && secretKey) {
+    const endpoint = `${getRetionAppBase()}/service/partner-authenticate`;
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          access_token: accessToken,
+          secret_key: secretKey,
+        }),
+        signal: AbortSignal.timeout(10_000),
+        cache: 'no-store',
+      });
+
+      const raw = (await response.json().catch(() => null)) as unknown;
+      if (response.ok && raw) {
+        const customerInfo = mapDecodedPayloadToCustomerInfo(raw);
+        return {
+          customerInfo,
+          decodedRaw: raw,
+          source: 'v1_partner_auth',
+          ...(customerInfo
+            ? {}
+            : {
+                warning:
+                  'Đã nhận phản hồi từ Retion v1 partner-authenticate nhưng cấu trúc khác chuẩn CustomerInfo.',
+              }),
+        };
+      }
+
+      return {
+        customerInfo: null,
+        decodedRaw: raw,
+        source: 'v1_partner_auth',
+        warning: extractErrorMessage(raw, response.status),
+      };
+    } catch (error) {
+      return {
+        customerInfo: null,
+        decodedRaw: {
+          error: error instanceof Error ? error.message : String(error),
+        },
+        source: 'v1_partner_auth',
+        warning: 'Không gọi được Retion v1 partner-authenticate.',
+      };
+    }
+  }
+
+  // 4. Safe JWT / base64url inspection fallback when secret key is not set.
+  const inspectToken = partnerToken || accessToken;
+  const segments = inspectToken.split('.');
   const candidateSegments =
     segments.length === 3 ? [segments[1]] : [segments[0]];
 
@@ -201,7 +437,7 @@ export async function resolveRetionToken(
           ? {}
           : {
               warning:
-                'Token giải mã được JSON nhưng chưa chứa trường khách hàng trực tiếp. Cần cấu hình RETION_DECODE_ENDPOINT để lấy hồ sơ đầy đủ từ Retion.',
+                'Token giải mã được JSON nhưng chưa chứa trường khách hàng trực tiếp. Hãy cấu hình RETION_SECRET_KEY để gọi Retion v2 client_info.',
             }),
       };
     } catch {
@@ -212,10 +448,10 @@ export async function resolveRetionToken(
   return {
     customerInfo: null,
     decodedRaw: {
-      tokenPreview: `${token.slice(0, 16)}... (length ${token.length})`,
+      tokenPreview: `${inspectToken.slice(0, 16)}... (length ${inspectToken.length})`,
     },
     source: 'unparsed',
     warning:
-      'Token dạng mã hóa/opaque và chưa cấu hình RETION_DECODE_ENDPOINT. Hãy kiểm tra Debug Inspector khi gắn lên Retion Chat V3.',
+      'Token dạng mã hóa/opaque và chưa cấu hình RETION_SECRET_KEY. Hãy thêm biến môi trường trên máy chủ để giải mã qua Retion v2 client_info.',
   };
 }

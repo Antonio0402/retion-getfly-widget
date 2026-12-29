@@ -6,20 +6,28 @@ import { searchQuerySchema } from '@/lib/validation';
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { searchParams } = new URL(request.url);
-    const rawQuery = searchParams.get('q') ?? '';
-    const parsed = searchQuerySchema.safeParse({ q: rawQuery });
+    const parsed = searchQuerySchema.safeParse({
+      phone: searchParams.get('phone') ?? searchParams.get('q') ?? '',
+      limit: searchParams.get('limit') ?? undefined,
+      page: searchParams.get('page') ?? undefined,
+    });
 
     if (!parsed.success) {
       return NextResponse.json(
         {
           ok: false,
-          error: parsed.error.issues[0]?.message ?? 'Từ khóa tìm kiếm không hợp lệ.',
+          error:
+            parsed.error.issues[0]?.message ?? 'Số điện thoại tìm kiếm không hợp lệ.',
         },
         { status: 400 }
       );
     }
 
-    const result = await searchAccounts(parsed.data.q, 10, 1);
+    const result = await searchAccounts(
+      parsed.data.phone,
+      parsed.data.limit,
+      parsed.data.page
+    );
     return NextResponse.json({ ok: true, data: result });
   } catch (error) {
     return handleApiError(error);

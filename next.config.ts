@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  experimental: {
+    optimizePackageImports: ['lucide-react'],
+  },
   async headers() {
     const iframeCsp =
       "frame-ancestors 'self' https://chat.retion.ai https://*.retion.ai https://*.botbanhang.vn";

@@ -130,16 +130,20 @@ export interface GetflyAccountDetail {
 }
 
 export type GetflyCustomFieldHtmlType =
+  | 'textinput'
   | 'input'
   | 'textarea'
   | 'select'
   | 'checkbox'
+  | 'datetime'
   | 'href';
 
 export interface GetflyCustomFieldOption {
   list_option_id?: string | number;
   option_id?: string | number;
-  id?: string | number;
+  field_id?: string | number;
+  list_value?: string;
+  invalid?: string | number;
   value?: string | number;
   name?: string;
   label?: string;

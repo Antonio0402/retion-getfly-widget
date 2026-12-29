@@ -23,6 +23,7 @@ interface CacheEntry<T> {
 }
 
 const metadataCache = new Map<string, CacheEntry<unknown>>();
+const inflightCache = new Map<string, Promise<unknown>>();
 
 export class GetflyConfigError extends Error {
   public readonly status = 503;
@@ -49,6 +50,7 @@ export class GetflyApiError extends Error {
 
 export function clearGetflyCache(): void {
   metadataCache.clear();
+  inflightCache.clear();
 }
 
 export function getGetflyConfig(): { baseUrl: string; apiKey: string } {
@@ -172,39 +174,65 @@ async function getCachedArray<T>(key: string, path: string): Promise<T[]> {
     return cached;
   }
 
-  const data = await getflyRequest<unknown>(path);
-  let items: T[] = [];
-  if (Array.isArray(data)) {
-    items = data as T[];
-  } else if (
-    data &&
-    typeof data === 'object' &&
-    'records' in data &&
-    Array.isArray((data as { records?: unknown }).records)
-  ) {
-    items = (data as { records: T[] }).records;
-  } else if (
-    data &&
-    typeof data === 'object' &&
-    'data' in data &&
-    Array.isArray((data as { data?: unknown }).data)
-  ) {
-    items = (data as { data: T[] }).data;
+  const existing = inflightCache.get(key) as Promise<T[]> | undefined;
+  if (existing) {
+    return existing;
   }
 
-  setCached(key, items);
-  return items;
+  const requestPromise = (async () => {
+    let data: unknown;
+    try {
+      data = await getflyRequest<unknown>(path);
+    } catch (error) {
+      if (error instanceof GetflyApiError && error.status === 502) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        data = await getflyRequest<unknown>(path);
+      } else {
+        throw error;
+      }
+    }
+
+    let items: T[] = [];
+    if (Array.isArray(data)) {
+      items = data as T[];
+    } else if (
+      data &&
+      typeof data === 'object' &&
+      'records' in data &&
+      Array.isArray((data as { records?: unknown }).records)
+    ) {
+      items = (data as { records: T[] }).records;
+    } else if (
+      data &&
+      typeof data === 'object' &&
+      'data' in data &&
+      Array.isArray((data as { data?: unknown }).data)
+    ) {
+      items = (data as { data: T[] }).data;
+    }
+
+    setCached(key, items);
+    return items;
+  })().finally(() => {
+    inflightCache.delete(key);
+  });
+
+  inflightCache.set(key, requestPromise);
+  return requestPromise;
 }
 
 export async function searchAccounts(
-  q: string,
-  limit = 10,
+  phone: string,
+  limit = 8,
   page = 1
 ): Promise<GetflyAccountListResponse> {
+  const normalizedPhone = phone.trim().replace(/[\s().-]+/g, '');
+  const safeLimit = Math.min(Math.max(Math.trunc(limit) || 8, 1), 9);
+  const safePage = Math.max(Math.trunc(page) || 1, 1);
   const params = new URLSearchParams({
-    q: q.trim(),
-    limit: String(limit),
-    page: String(page),
+    q: normalizedPhone,
+    limit: String(safeLimit),
+    page: String(safePage),
   });
   const result = await getflyRequest<GetflyAccountListResponse>(
     `/accounts?${params.toString()}`
@@ -212,7 +240,7 @@ export async function searchAccounts(
   return {
     records: Array.isArray(result?.records) ? result.records : [],
     pagination: result?.pagination ?? {
-      page,
+      page: safePage,
       total_record: 0,
       total_page: 0,
     },
@@ -278,18 +306,22 @@ export async function getDistricts(
 }
 
 export async function getAllMetadata(): Promise<GetflyMetadataBundle> {
-  const [typesRes, industriesRes, sourcesRes, relationsRes, fieldsRes, countriesRes] =
-    await Promise.allSettled([
-      getCachedArray<GetflyAccountType>('types', '/account/types'),
-      getCachedArray<GetflyIndustry>('industries', '/account/industries'),
-      getCachedArray<GetflySource>('sources', '/account/account_sources'),
-      getCachedArray<GetflyRelation>('relations', '/account/relations'),
-      getCachedArray<GetflyCustomField>(
-        'custom_fields',
-        '/account/custom_fields'
-      ),
-      getCachedArray<GetflyCountry>('countries', '/configs/countries'),
-    ]);
+  // Fetch in sequential pairs (max concurrency 2) to avoid Getfly API bursts.
+  const [typesRes, industriesRes] = await Promise.allSettled([
+    getCachedArray<GetflyAccountType>('types', '/account/types'),
+    getCachedArray<GetflyIndustry>('industries', '/account/industries'),
+  ]);
+  const [fieldsRes, countriesRes] = await Promise.allSettled([
+    getCachedArray<GetflyCustomField>(
+      'custom_fields',
+      '/account/custom_fields'
+    ),
+    getCachedArray<GetflyCountry>('countries', '/configs/countries'),
+  ]);
+  const [sourcesRes, relationsRes] = await Promise.allSettled([
+    getCachedArray<GetflySource>('sources', '/account/account_sources'),
+    getCachedArray<GetflyRelation>('relations', '/account/relations'),
+  ]);
 
   const warnings: string[] = [];
 

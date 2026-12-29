@@ -1,11 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import type {
-  GetflyCountry,
-  GetflyDistrict,
-  GetflyProvince,
-} from '@/types/getfly';
+import {
+  useGetflyDistrictsQuery,
+  useGetflyProvincesQuery,
+} from '@/hooks/useGetflyQueries';
+import type { GetflyCountry } from '@/types/getfly';
 
 interface LocationCascaderProps {
   countries: GetflyCountry[];
@@ -26,64 +25,13 @@ export function LocationCascader({
   districtId,
   onChange,
 }: LocationCascaderProps) {
-  const [provinces, setProvinces] = useState<GetflyProvince[]>([]);
-  const [districts, setDistricts] = useState<GetflyDistrict[]>([]);
-  const [loadingProvinces, setLoadingProvinces] = useState(false);
-  const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const provincesQuery = useGetflyProvincesQuery(countryId);
+  const districtsQuery = useGetflyDistrictsQuery(provinceId);
 
-  useEffect(() => {
-    if (!countryId) {
-      setProvinces([]);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingProvinces(true);
-    fetch(`/api/getfly/locations?country_id=${encodeURIComponent(countryId)}`)
-      .then((res) => res.json())
-      .then((data: { ok: boolean; items?: GetflyProvince[] }) => {
-        if (!cancelled && data.ok && Array.isArray(data.items)) {
-          setProvinces(data.items);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setProvinces([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingProvinces(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [countryId]);
-
-  useEffect(() => {
-    if (!provinceId) {
-      setDistricts([]);
-      return;
-    }
-
-    let cancelled = false;
-    setLoadingDistricts(true);
-    fetch(`/api/getfly/locations?province_id=${encodeURIComponent(provinceId)}`)
-      .then((res) => res.json())
-      .then((data: { ok: boolean; items?: GetflyDistrict[] }) => {
-        if (!cancelled && data.ok && Array.isArray(data.items)) {
-          setDistricts(data.items);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setDistricts([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingDistricts(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [provinceId]);
+  const provinces = provincesQuery.data ?? [];
+  const districts = districtsQuery.data ?? [];
+  const loadingProvinces = provincesQuery.isFetching && provinces.length === 0;
+  const loadingDistricts = districtsQuery.isFetching && districts.length === 0;
 
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

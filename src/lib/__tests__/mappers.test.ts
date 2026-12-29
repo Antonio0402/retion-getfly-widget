@@ -5,8 +5,11 @@ import {
   createEmptyFormState,
   extractPrefillFromRetion,
   formatBirthdayToGetfly,
+  getActiveCustomFieldOptions,
   mapAccountDetailToForm,
   parseBirthdayFromGetfly,
+  resolveCustomFieldControlType,
+  resolveCustomFieldOption,
 } from '@/lib/mappers';
 import type { GetflyAccountDetail, GetflyCustomField } from '@/types/getfly';
 import type { RetionCustomerInfo } from '@/types/retion';
@@ -204,5 +207,169 @@ describe('mappers', () => {
     expect(hydrated.contacts).toHaveLength(1);
     expect(hydrated.contacts[0].contact_id).toBe('55');
     expect(hydrated.contacts[0].phone_home).toBe('0988777666');
+  });
+
+  it('resolves Getfly list_value labels, trims whitespace, and filters invalid options', () => {
+    expect(
+      resolveCustomFieldOption({
+        field_id: '141',
+        list_option_id: '322',
+        list_value: 'DATA NÓNG',
+        invalid: '0',
+      })
+    ).toEqual({ id: '322', label: 'DATA NÓNG' });
+
+    expect(
+      resolveCustomFieldOption({
+        field_id: '139',
+        list_option_id: '310',
+        list_value: 'Fanpage Răng Hàm Mặt ',
+        invalid: '0',
+      })
+    ).toEqual({ id: '310', label: 'Fanpage Răng Hàm Mặt' });
+
+    expect(
+      resolveCustomFieldOption({
+        option_id: '7',
+        name: 'Fallback Name',
+      })
+    ).toEqual({ id: '7', label: 'Fallback Name' });
+
+    const options = [
+      { field_id: '141', list_option_id: '322', list_value: 'DATA NÓNG', invalid: '0' },
+      { field_id: '141', list_option_id: '323', list_value: 'DATA CŨ ẨN', invalid: '1' },
+      { field_id: '141', list_option_id: '324', list_value: 'DATA LẠNH', invalid: 0 },
+      { field_id: '141', list_option_id: '325', list_value: 'DATA SỐ ẨN', invalid: 1 },
+    ];
+
+    expect(getActiveCustomFieldOptions(options)).toEqual([
+      { id: '322', label: 'DATA NÓNG' },
+      { id: '324', label: 'DATA LẠNH' },
+    ]);
+
+    // Preserve currently selected historical option even when invalid === '1'.
+    expect(getActiveCustomFieldOptions(options, '323')).toEqual([
+      { id: '322', label: 'DATA NÓNG' },
+      { id: '323', label: 'DATA CŨ ẨN' },
+      { id: '324', label: 'DATA LẠNH' },
+    ]);
+  });
+
+  it('maps Getfly field_htmltype values to the expected UI control types', () => {
+    expect(resolveCustomFieldControlType('select')).toBe('select');
+    expect(resolveCustomFieldControlType('datetime')).toBe('datetime-local');
+    expect(resolveCustomFieldControlType(' DATETIME ')).toBe('datetime-local');
+    expect(resolveCustomFieldControlType('textinput')).toBe('text');
+    expect(resolveCustomFieldControlType('input')).toBe('text');
+    expect(resolveCustomFieldControlType('textarea')).toBe('textarea');
+    expect(resolveCustomFieldControlType('checkbox')).toBe('checkbox');
+    expect(resolveCustomFieldControlType('href')).toBe('url');
+    expect(resolveCustomFieldControlType('unknown_future_type')).toBe('text');
+  });
+
+  it('round-trips Getfly datetime, select, and textinput custom fields accurately', () => {
+    const definitions: GetflyCustomField[] = [
+      {
+        field_id: '101',
+        field_htmltype: 'datetime',
+        field_name: 'ngay_hen_neu_co',
+        field_description: 'Ngày đặt hẹn',
+        options: [],
+      },
+      {
+        field_id: '141',
+        field_htmltype: 'select',
+        field_name: 'phan_loai_data_trong_ngay_tao_co_hoi',
+        field_description: 'Phân loại Data trong ngày tạo cơ hội',
+        options: [
+          {
+            field_id: '141',
+            list_option_id: '322',
+            list_value: 'DATA NÓNG',
+            invalid: '0',
+          },
+        ],
+      },
+      {
+        field_id: '132',
+        field_htmltype: 'textinput',
+        field_name: 'mo_ta_nhu_cau',
+        field_description: 'Mô tả nhu cầu',
+        options: [],
+      },
+    ];
+
+    const form = createEmptyFormState();
+    form.account_name = 'Nguyễn Thị D';
+    form.custom_fields = {
+      ngay_hen_neu_co: '2026-12-29T14:30',
+      phan_loai_data_trong_ngay_tao_co_hoi: '322',
+      mo_ta_nhu_cau: 'Tư vấn nâng mũi',
+    };
+
+    const created = buildCreateAccountPayload(form, definitions);
+    expect(created.custom_fields).toEqual({
+      ngay_hen_neu_co: '29/12/2026 14:30',
+      phan_loai_data_trong_ngay_tao_co_hoi: 322,
+      mo_ta_nhu_cau: 'Tư vấn nâng mũi',
+    });
+
+    const updated = buildUpdateAccountPayload(form, false, definitions);
+    expect(updated.custom_fields).toEqual({
+      ngay_hen_neu_co: '29/12/2026 14:30',
+      phan_loai_data_trong_ngay_tao_co_hoi: 322,
+      mo_ta_nhu_cau: 'Tư vấn nâng mũi',
+    });
+
+    const detailIso: GetflyAccountDetail = {
+      info: {
+        account_id: '200',
+        account_code: 'KH200',
+        account_name: 'Nguyễn Thị D',
+        ngay_hen_neu_co: '2026-12-29 14:30:00',
+        phan_loai_data_trong_ngay_tao_co_hoi: '322',
+        mo_ta_nhu_cau: 'Tư vấn nâng mũi',
+      },
+      contacts: [],
+    };
+    expect(mapAccountDetailToForm(detailIso, definitions).custom_fields).toEqual({
+      ngay_hen_neu_co: '2026-12-29T14:30',
+      phan_loai_data_trong_ngay_tao_co_hoi: '322',
+      mo_ta_nhu_cau: 'Tư vấn nâng mũi',
+    });
+
+    const detailDmy: GetflyAccountDetail = {
+      info: {
+        account_id: '201',
+        account_code: 'KH201',
+        account_name: 'Nguyễn Thị E',
+        ngay_hen_neu_co: '29/12/2026 14:30',
+        phan_loai_data_trong_ngay_tao_co_hoi: '322',
+        mo_ta_nhu_cau: '',
+      },
+      contacts: [],
+    };
+    expect(mapAccountDetailToForm(detailDmy, definitions).custom_fields).toEqual({
+      ngay_hen_neu_co: '2026-12-29T14:30',
+      phan_loai_data_trong_ngay_tao_co_hoi: '322',
+      mo_ta_nhu_cau: '',
+    });
+
+    const detailZero: GetflyAccountDetail = {
+      info: {
+        account_id: '202',
+        account_code: 'KH202',
+        account_name: 'Nguyễn Thị F',
+        ngay_hen_neu_co: '0000-00-00 00:00:00',
+      },
+      contacts: [],
+    };
+    expect(mapAccountDetailToForm(detailZero, definitions).custom_fields).toEqual(
+      {
+        ngay_hen_neu_co: '',
+        phan_loai_data_trong_ngay_tao_co_hoi: '',
+        mo_ta_nhu_cau: '',
+      }
+    );
   });
 });

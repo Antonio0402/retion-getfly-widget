@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { MOCK_CONVERSATIONS } from '@/lib/mock-data';
+import { ApiClientError, queryKeys } from '@/lib/query-keys';
 import type {
   DebugEventEntry,
   RetionChatboxEvent,
   RetionCustomerInfo,
+  RetionResolveRequest,
 } from '@/types/retion';
 
 interface ResolveApiResponse {
@@ -28,6 +31,8 @@ export interface UseRetionContextResult {
   clearContext: () => void;
   resolvingToken: boolean;
   tokenWarning: string | null;
+  isPageAdmin: boolean;
+  clientId: string | null;
   debugEvents: DebugEventEntry[];
   pushDebugEvent: (
     kind: DebugEventEntry['kind'],
@@ -37,17 +42,69 @@ export interface UseRetionContextResult {
   mockModeEnabled: boolean;
 }
 
+const RETION_RESOLVE_STALE_TIME_MS = 2 * 60 * 1000;
+
 function createEventId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 /**
- * Manages Retion iframe lifecycle: reads initial URL query params, listens for
- * Frame.postMessage events from chat.retion.ai, resolves access_token via server,
- * and exposes Mock Mode presets for local development.
+ * Normalizes URL query values and strips literal `"undefined"` sent by Retion.
+ */
+function cleanQueryValue(value: string | null | undefined): string {
+  const trimmed = (value ?? '').trim();
+  return trimmed === 'undefined' ? '' : trimmed;
+}
+
+function parseBooleanFlag(value: string): boolean {
+  try {
+    return JSON.parse(value) === true;
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedRetionOrigin(origin: string, allowLocalhost: boolean): boolean {
+  if (!origin) {
+    return false;
+  }
+  if (typeof window !== 'undefined' && origin === window.location.origin) {
+    return true;
+  }
+  try {
+    const parsed = new URL(origin);
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol === 'https:' &&
+      (hostname === 'retion.ai' ||
+        hostname.endsWith('.retion.ai') ||
+        hostname === 'botbanhang.vn' ||
+        hostname.endsWith('.botbanhang.vn'))
+    ) {
+      return true;
+    }
+    if (
+      allowLocalhost &&
+      (hostname === 'localhost' || hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
+ * Manages Retion iframe lifecycle matching `bbh-chatbox-widget-js-sdk` v1.0.13:
+ * reads v2 (`partner_token`, `client_id`, `message_id`, `comment_id`) and legacy
+ * (`access_token`) query params, listens for origin-verified `CHATBOX` `RELOAD`
+ * postMessage events, and caches `/api/retion/resolve` via TanStack Query so
+ * switching back to a recent conversation is instant.
  */
 export function useRetionContext(): UseRetionContextResult {
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const mockModeEnabled = process.env.NEXT_PUBLIC_ENABLE_MOCK_MODE === 'true';
 
   const [customerInfo, setCustomerInfo] = useState<RetionCustomerInfo | null>(
@@ -59,8 +116,10 @@ export function useRetionContext(): UseRetionContextResult {
   const [selectedMockId, setSelectedMockId] = useState<string>('');
   const [resolvingToken, setResolvingToken] = useState(false);
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
+  const [isPageAdmin, setIsPageAdmin] = useState(false);
+  const [clientId, setClientId] = useState<string | null>(null);
   const [debugEvents, setDebugEvents] = useState<DebugEventEntry[]>([]);
-  const lastResolvedTokenRef = useRef<string>('');
+  const lastResolvedKeyRef = useRef<string>('');
 
   const pushDebugEvent = useCallback(
     (kind: DebugEventEntry['kind'], summary: string, payload: unknown) => {
@@ -78,30 +137,73 @@ export function useRetionContext(): UseRetionContextResult {
     []
   );
 
-  const resolveToken = useCallback(
-    async (accessToken: string, originLabel: string) => {
-      const cleanToken = accessToken.trim();
-      if (!cleanToken || cleanToken === lastResolvedTokenRef.current) {
+  const resolveContext = useCallback(
+    async (requestPayload: RetionResolveRequest, originLabel: string) => {
+      const partnerToken = cleanQueryValue(requestPayload.partner_token);
+      const accessToken = cleanQueryValue(requestPayload.access_token);
+      const nextClientId = cleanQueryValue(requestPayload.client_id);
+      const messageId = cleanQueryValue(requestPayload.message_id);
+      const commentId = cleanQueryValue(requestPayload.comment_id);
+
+      if (!partnerToken && !accessToken) {
         return;
       }
-      lastResolvedTokenRef.current = cleanToken;
+
+      const compositeKey = `${partnerToken}|${accessToken}|${nextClientId}|${messageId}|${commentId}`;
+      if (compositeKey === lastResolvedKeyRef.current) {
+        return;
+      }
+      lastResolvedKeyRef.current = compositeKey;
+
+      if (nextClientId) {
+        setClientId(nextClientId);
+      }
+
       setResolvingToken(true);
       setTokenWarning(null);
       setSourceMode('live');
 
-      try {
-        const res = await fetch('/api/retion/resolve', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ access_token: cleanToken }),
-        });
-        const json = (await res.json()) as ResolveApiResponse;
+      const body: RetionResolveRequest = {};
+      if (partnerToken) body.partner_token = partnerToken;
+      if (accessToken) body.access_token = accessToken;
+      if (nextClientId) body.client_id = nextClientId;
+      if (messageId) body.message_id = messageId;
+      if (commentId) body.comment_id = commentId;
 
-        pushDebugEvent('token_resolve', `Giải mã token (${originLabel})`, json);
+      try {
+        const json = await queryClient.fetchQuery({
+          queryKey: queryKeys.retion.resolve(compositeKey),
+          staleTime: RETION_RESOLVE_STALE_TIME_MS,
+          retry: false,
+          queryFn: async (): Promise<ResolveApiResponse> => {
+            const res = await fetch('/api/retion/resolve', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            });
+            const parsed = (await res.json().catch(() => null)) as
+              | ResolveApiResponse
+              | null;
+            if (!res.ok || !parsed) {
+              throw new ApiClientError(
+                parsed?.error ?? `Không thể giải mã token Retion (HTTP ${res.status}).`,
+                res.status
+              );
+            }
+            return parsed;
+          },
+        });
+
+        pushDebugEvent('token_resolve', `Giải mã (${originLabel})`, json);
 
         if (json.ok && json.data) {
           if (json.data.customerInfo) {
             setCustomerInfo(json.data.customerInfo);
+            const resolvedClientId =
+              json.data.customerInfo.public_profile?.fb_client_id;
+            if (resolvedClientId) {
+              setClientId(resolvedClientId);
+            }
           }
           if (json.data.warning) {
             setTokenWarning(json.data.warning);
@@ -109,13 +211,17 @@ export function useRetionContext(): UseRetionContextResult {
         } else {
           setTokenWarning(json.error ?? 'Không thể giải mã token Retion.');
         }
-      } catch {
-        setTokenWarning('Lỗi mạng khi gọi /api/retion/resolve.');
+      } catch (error) {
+        setTokenWarning(
+          error instanceof Error
+            ? error.message
+            : 'Lỗi mạng khi gọi /api/retion/resolve.'
+        );
       } finally {
         setResolvingToken(false);
       }
     },
-    [pushDebugEvent]
+    [pushDebugEvent, queryClient]
   );
 
   useEffect(() => {
@@ -128,14 +234,35 @@ export function useRetionContext(): UseRetionContextResult {
       pushDebugEvent('query_param', 'URL Query Params từ Retion', paramObject);
     }
 
-    const queryToken =
+    const partnerToken = cleanQueryValue(searchParams.get('partner_token'));
+    const accessToken = cleanQueryValue(
       searchParams.get('access_token') ??
-      searchParams.get('token') ??
-      searchParams.get('chatbox_widget_access_token') ??
-      '';
+        searchParams.get('token') ??
+        searchParams.get('chatbox_widget_access_token')
+    );
+    const queryClientId = cleanQueryValue(searchParams.get('client_id'));
+    const messageId = cleanQueryValue(searchParams.get('message_id'));
+    const commentId = cleanQueryValue(searchParams.get('comment_id'));
+    const adminFlag = cleanQueryValue(searchParams.get('is_page_admin'));
 
-    if (queryToken.trim()) {
-      void resolveToken(queryToken, 'URL query');
+    if (adminFlag) {
+      setIsPageAdmin(parseBooleanFlag(adminFlag));
+    }
+    if (queryClientId) {
+      setClientId(queryClientId);
+    }
+
+    if (partnerToken || accessToken) {
+      void resolveContext(
+        {
+          partner_token: partnerToken,
+          access_token: accessToken,
+          client_id: queryClientId,
+          message_id: messageId,
+          comment_id: commentId,
+        },
+        'URL query'
+      );
       return;
     }
 
@@ -153,13 +280,17 @@ export function useRetionContext(): UseRetionContextResult {
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
+      if (!isAllowedRetionOrigin(event.origin, mockModeEnabled)) {
+        return;
+      }
+
       const data = event.data as unknown;
       if (!data || typeof data !== 'object') {
         return;
       }
 
       const record = data as Record<string, unknown>;
-      // Ignore browser extension / React DevTools noise.
+      // Ignore browser extension / React DevTools / webpack HMR noise.
       if (
         typeof record.source === 'string' &&
         record.source.startsWith('react-devtools')
@@ -170,23 +301,62 @@ export function useRetionContext(): UseRetionContextResult {
         return;
       }
 
-      pushDebugEvent(
-        'post_message',
-        `postMessage từ ${event.origin || 'unknown'}`,
-        data
-      );
-
       const chatboxEvent = data as RetionChatboxEvent;
-      const nestedToken = chatboxEvent.payload?.access_token;
-      const directToken =
-        typeof record.access_token === 'string' ? record.access_token : '';
-      const token =
-        typeof nestedToken === 'string' && nestedToken.trim()
-          ? nestedToken
-          : directToken;
+      if (chatboxEvent.from === 'CHATBOX') {
+        pushDebugEvent(
+          'post_message',
+          `CHATBOX ${chatboxEvent.type ?? 'EVENT'} từ ${event.origin}`,
+          data
+        );
 
-      if (token.trim()) {
-        void resolveToken(token, 'postMessage');
+        if (chatboxEvent.type === 'RELOAD' && chatboxEvent.payload) {
+          void resolveContext(
+            {
+              partner_token:
+                typeof chatboxEvent.payload.partner_token === 'string'
+                  ? chatboxEvent.payload.partner_token
+                  : undefined,
+              access_token:
+                typeof chatboxEvent.payload.access_token === 'string'
+                  ? chatboxEvent.payload.access_token
+                  : undefined,
+              client_id:
+                typeof chatboxEvent.payload.client_id === 'string'
+                  ? chatboxEvent.payload.client_id
+                  : undefined,
+              message_id:
+                typeof chatboxEvent.payload.message_id === 'string'
+                  ? chatboxEvent.payload.message_id
+                  : undefined,
+              comment_id:
+                typeof chatboxEvent.payload.comment_id === 'string'
+                  ? chatboxEvent.payload.comment_id
+                  : undefined,
+            },
+            'postMessage RELOAD'
+          );
+        }
+        return;
+      }
+
+      // Support direct token or CustomerInfo payloads from trusted Retion origins.
+      const directPartnerToken =
+        typeof record.partner_token === 'string' ? record.partner_token : '';
+      const directAccessToken =
+        typeof record.access_token === 'string' ? record.access_token : '';
+      if (directPartnerToken.trim() || directAccessToken.trim()) {
+        pushDebugEvent('post_message', `postMessage từ ${event.origin}`, data);
+        void resolveContext(
+          {
+            partner_token: directPartnerToken,
+            access_token: directAccessToken,
+            client_id:
+              typeof record.client_id === 'string'
+                ? record.client_id
+                : undefined,
+          },
+          'postMessage'
+        );
         return;
       }
 
@@ -195,6 +365,7 @@ export function useRetionContext(): UseRetionContextResult {
         record.public_profile &&
         typeof record.public_profile === 'object'
       ) {
+        pushDebugEvent('post_message', `CustomerInfo từ ${event.origin}`, data);
         setSourceMode('live');
         setTokenWarning(null);
         setCustomerInfo(record as unknown as RetionCustomerInfo);
@@ -203,14 +374,14 @@ export function useRetionContext(): UseRetionContextResult {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [pushDebugEvent, resolveToken]);
+  }, [mockModeEnabled, pushDebugEvent, resolveContext]);
 
   const selectMockConversation = useCallback((mockId: string) => {
     const preset = MOCK_CONVERSATIONS.find((item) => item.id === mockId);
     if (!preset) {
       return;
     }
-    lastResolvedTokenRef.current = '';
+    lastResolvedKeyRef.current = '';
     setSelectedMockId(preset.id);
     setSourceMode('mock');
     setTokenWarning(null);
@@ -218,10 +389,11 @@ export function useRetionContext(): UseRetionContextResult {
   }, []);
 
   const clearContext = useCallback(() => {
-    lastResolvedTokenRef.current = '';
+    lastResolvedKeyRef.current = '';
     setSelectedMockId('');
     setSourceMode('manual');
     setTokenWarning(null);
+    setClientId(null);
     setCustomerInfo(null);
   }, []);
 
@@ -233,6 +405,8 @@ export function useRetionContext(): UseRetionContextResult {
     clearContext,
     resolvingToken,
     tokenWarning,
+    isPageAdmin,
+    clientId,
     debugEvents,
     pushDebugEvent,
     mockModeEnabled,
