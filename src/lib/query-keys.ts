@@ -54,6 +54,10 @@ export const queryKeys = {
     list: (q: string, page: number, limit: number) =>
       ['getfly', 'campaigns', q, page, limit] as const,
   },
+  users: {
+    list: (q: string, page: number, limit: number) =>
+      ['getfly', 'users', q, page, limit] as const,
+  },
   retion: {
     resolve: (compositeKey: string) =>
       ['retion', 'resolve', compositeKey] as const,

@@ -43,6 +43,13 @@ describe('query-keys', () => {
       1,
       8,
     ]);
+    expect(queryKeys.users.list('sương', 1, 8)).toEqual([
+      'getfly',
+      'users',
+      'sương',
+      1,
+      8,
+    ]);
     expect(queryKeys.retion.resolve('p|a|c||')).toEqual([
       'retion',
       'resolve',

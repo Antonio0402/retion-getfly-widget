@@ -86,6 +86,8 @@ export interface GetflyAccountListItem {
   description?: string | null;
   created_at?: string | null;
   account_type?: string | null;
+  manager_user_name?: string | null;
+  manager_email?: string | null;
   contacts?: GetflyContactRecord[];
 }
 
@@ -123,6 +125,7 @@ export interface GetflyAccountDetailInfo {
   industry_id?: string | number | null;
   industry_name?: string | null;
   gender?: string | number | null;
+  account_manager?: string | number | null;
   [customFieldKey: string]: unknown;
 }
 
@@ -230,6 +233,24 @@ export interface GetflyCampaignItem {
 
 export interface GetflyCampaignListResponse {
   records: GetflyCampaignItem[];
+  pagination: {
+    page: number;
+    total_record: number;
+    total_page: number;
+  };
+}
+
+export interface GetflyUserItem {
+  id: string;
+  name: string;
+  dept_id?: string | null;
+  dept_name?: string | null;
+  email?: string | null;
+  mobile?: string | null;
+}
+
+export interface GetflyUserListResponse {
+  records: GetflyUserItem[];
   pagination: {
     page: number;
     total_record: number;

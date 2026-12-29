@@ -83,6 +83,19 @@ export const campaignQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
 
+export const userQuerySchema = z.object({
+  q: z.string().trim().default(''),
+  limit: z.coerce.number().int().min(1).max(9).default(8),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+export const changeManagerSchema = z.object({
+  account_manager: z.coerce
+    .number()
+    .int('ID người phụ trách phải là số nguyên')
+    .min(0, 'ID người phụ trách không hợp lệ'),
+});
+
 export const searchQuerySchema = z.object({
   phone: z
     .string()

@@ -21,9 +21,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Megaphone,
+  UserCog,
 } from 'lucide-react';
 import {
   SEARCH_PAGE_LIMIT,
+  useChangeAccountManagerMutation,
   useFetchAccountDetailMutation,
   useGetflyAccountSearchQuery,
   useGetflyMetadataQuery,
@@ -42,8 +44,10 @@ import { ApiClientError } from '@/lib/query-keys';
 import type {
   GetflyCampaignItem,
   GetflyMetadataBundle,
+  GetflyUserItem,
 } from '@/types/getfly';
 import type { WidgetContactRow, WidgetFormState } from '@/types/retion';
+import type { ManagerTargetCustomer } from './ChangeManagerSection';
 import { useRetionContext } from './useRetionContext';
 import { WidgetModal } from './WidgetModal';
 
@@ -55,6 +59,11 @@ const ModalFallback = () => (
 const CampaignPickerSection = dynamic(
   () =>
     import('./CampaignPickerSection').then((mod) => mod.CampaignPickerSection),
+  { loading: ModalFallback }
+);
+const ChangeManagerSection = dynamic(
+  () =>
+    import('./ChangeManagerSection').then((mod) => mod.ChangeManagerSection),
   { loading: ModalFallback }
 );
 const ContactsSection = dynamic(
@@ -78,6 +87,7 @@ type ActiveModal =
   | null
   | 'search'
   | 'campaign'
+  | 'manager'
   | 'details'
   | 'contacts'
   | 'custom_fields'
@@ -130,6 +140,13 @@ export function CustomerForm() {
   const [editingAccountCode, setEditingAccountCode] = useState<string | null>(
     null
   );
+  const [editingManagerId, setEditingManagerId] = useState<string | null>(null);
+  const [editingManagerName, setEditingManagerName] = useState<string | null>(
+    null
+  );
+  const [managerTarget, setManagerTarget] =
+    useState<ManagerTargetCustomer | null>(null);
+  const [managerError, setManagerError] = useState<string | null>(null);
   const [selectedCampaign, setSelectedCampaign] =
     useState<GetflyCampaignItem | null>(null);
 
@@ -153,6 +170,7 @@ export function CustomerForm() {
 
   const detailMutation = useFetchAccountDetailMutation();
   const saveMutation = useSaveAccountMutation();
+  const changeManagerMutation = useChangeAccountManagerMutation();
 
   const duplicateMatches = searchQuery.data?.records ?? [];
   const searchPagination = searchQuery.data?.pagination ?? {
@@ -243,6 +261,13 @@ export function CustomerForm() {
       setContactsDirty(false);
       setEditingAccountId(detail.info.account_id);
       setEditingAccountCode(detail.info.account_code);
+      const rawManagerId =
+        detail.info.account_manager !== null &&
+        detail.info.account_manager !== undefined
+          ? String(detail.info.account_manager).trim()
+          : '';
+      setEditingManagerId(rawManagerId || null);
+      setEditingManagerName(null);
       setDuplicateDismissed(true);
       setActiveModal(null);
     } catch (error) {
@@ -259,6 +284,10 @@ export function CustomerForm() {
   const handleSwitchBackToCreate = () => {
     setEditingAccountId(null);
     setEditingAccountCode(null);
+    setEditingManagerId(null);
+    setEditingManagerName(null);
+    setManagerTarget(null);
+    setManagerError(null);
     setSelectedCampaign(null);
     setContactsDirty(false);
     setSubmitSuccess(null);
@@ -267,6 +296,60 @@ export function CustomerForm() {
       setForm(extractPrefillFromRetion(customerInfo));
     } else {
       setForm(createEmptyFormState());
+    }
+  };
+
+  const handleOpenChangeManager = (target: ManagerTargetCustomer) => {
+    setManagerError(null);
+    setManagerTarget(target);
+    setActiveModal('manager');
+  };
+
+  const handleAssignManager = async (user: GetflyUserItem | null) => {
+    if (!managerTarget) {
+      return;
+    }
+    const nextManagerId = user ? Number(user.id) : 0;
+    setManagerError(null);
+    setSubmitError(null);
+    setSubmitSuccess(null);
+
+    try {
+      const { endpoint, rawResponse } =
+        await changeManagerMutation.mutateAsync({
+          accountId: managerTarget.accountId,
+          accountManagerId: nextManagerId,
+        });
+
+      pushDebugEvent('getfly_api', `POST ${endpoint}`, {
+        request: { account_manager: nextManagerId },
+        response: rawResponse,
+      });
+
+      const label = user ? `${user.name} (ID #${user.id})` : 'Chưa phân công';
+      if (editingAccountId === managerTarget.accountId) {
+        setEditingManagerId(String(nextManagerId));
+        setEditingManagerName(user ? user.name : 'Chưa phân công');
+      }
+      setManagerTarget((prev) =>
+        prev
+          ? {
+              ...prev,
+              currentManagerId: String(nextManagerId),
+              currentManagerName: user ? user.name : 'Chưa phân công',
+            }
+          : null
+      );
+      setSubmitSuccess(
+        `Đã đổi người phụ trách KH ${managerTarget.accountCode || `#${managerTarget.accountId}`} sang ${label}.`
+      );
+      setActiveModal(null);
+    } catch (error) {
+      setManagerError(
+        error instanceof ApiClientError
+          ? error.message
+          : 'Không thể đổi người phụ trách trên Getfly CRM.'
+      );
     }
   };
 
@@ -483,14 +566,35 @@ export function CustomerForm() {
                   {editingAccountCode ?? editingAccountId}
                 </strong>
               </span>
-              <button
-                type="button"
-                onClick={handleSwitchBackToCreate}
-                className="inline-flex shrink-0 items-center gap-0.5 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-900 hover:bg-amber-100"
-              >
-                <RotateCcw className="h-2.5 w-2.5" />
-                Tạo mới
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenChangeManager({
+                      accountId: editingAccountId,
+                      accountCode: editingAccountCode ?? editingAccountId,
+                      accountName:
+                        form.account_name ||
+                        editingAccountCode ||
+                        editingAccountId,
+                      currentManagerId: editingManagerId,
+                      currentManagerName: editingManagerName,
+                    })
+                  }
+                  className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <UserCog className="h-2.5 w-2.5" />
+                  Đổi PT
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSwitchBackToCreate}
+                  className="inline-flex items-center gap-0.5 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  Tạo mới
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
@@ -731,7 +835,12 @@ export function CustomerForm() {
                       {item.phone ? ` · ${item.phone}` : ''}
                       {item.email ? ` · ${item.email}` : ''}
                     </p>
-                    <div className="mt-1.5 flex items-center gap-1.5">
+                    {item.manager_user_name ? (
+                      <p className="truncate text-[10px] text-slate-500">
+                        Phụ trách: {item.manager_user_name}
+                      </p>
+                    ) : null}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         disabled={Boolean(loadingDetailId)}
@@ -742,6 +851,22 @@ export function CustomerForm() {
                           className={`h-2.5 w-2.5 ${isLoading ? 'animate-spin' : ''}`}
                         />
                         {isLoading ? 'Đang tải...' : 'Cập nhật KH này'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleOpenChangeManager({
+                            accountId: item.account_id,
+                            accountCode: item.account_code,
+                            accountName: item.account_name,
+                            currentManagerId: null,
+                            currentManagerName: item.manager_user_name ?? null,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <UserCog className="h-2.5 w-2.5" />
+                        Đổi PT
                       </button>
                       {profileUrl ? (
                         <a
@@ -830,7 +955,24 @@ export function CustomerForm() {
         ) : null}
       </WidgetModal>
 
-      {/* Modal 3: Details, Location, Industry, Account Types & UTM */}
+      {/* Modal 3: Change Account Manager (POST /api/v3/account/{ID}/manager) */}
+      <WidgetModal
+        open={activeModal === 'manager' && Boolean(managerTarget)}
+        title="Đổi người phụ trách"
+        onClose={() => setActiveModal(null)}
+      >
+        {activeModal === 'manager' && managerTarget ? (
+          <ChangeManagerSection
+            target={managerTarget}
+            getflyConfigured={getflyConfigured}
+            isSubmitting={changeManagerMutation.isPending}
+            mutationError={managerError}
+            onAssign={(user) => void handleAssignManager(user)}
+          />
+        ) : null}
+      </WidgetModal>
+
+      {/* Modal 4: Details, Location, Industry, Account Types & UTM */}
       <WidgetModal
         open={activeModal === 'details'}
         title="Chi tiết, Vị trí & Nguồn khách"

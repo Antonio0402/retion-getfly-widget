@@ -17,6 +17,8 @@ import type {
   GetflyRelation,
   GetflySource,
   GetflyUpdatePayload,
+  GetflyUserItem,
+  GetflyUserListResponse,
 } from '@/types/getfly';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -423,6 +425,78 @@ export async function createOpportunity(
     method: 'POST',
     body: opportunityBody,
   });
+}
+
+/**
+ * Returns paginated Getfly staff users (limit clamped below 10) for assigning
+ * or changing the manager of an existing customer.
+ */
+export async function listUsers(
+  q = '',
+  limit = 8,
+  page = 1
+): Promise<GetflyUserListResponse> {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit) || 8, 1), 9);
+  const safePage = Math.max(Math.trunc(page) || 1, 1);
+  const normalizedQuery = q.trim().toLowerCase();
+
+  const rawUsers = await getCachedArray<GetflyUserItem>('users', '/users');
+  const filtered = normalizedQuery
+    ? rawUsers.filter((user) => {
+        const name = (user.name ?? '').toLowerCase();
+        const dept = (user.dept_name ?? '').toLowerCase();
+        const email = (user.email ?? '').toLowerCase();
+        const id = String(user.id ?? '').toLowerCase();
+        return (
+          name.includes(normalizedQuery) ||
+          dept.includes(normalizedQuery) ||
+          email.includes(normalizedQuery) ||
+          id.includes(normalizedQuery)
+        );
+      })
+    : rawUsers;
+
+  const totalRecord = filtered.length;
+  const totalPage = totalRecord > 0 ? Math.ceil(totalRecord / safeLimit) : 0;
+  const offset = (safePage - 1) * safeLimit;
+  const pageItems = filtered.slice(offset, offset + safeLimit).map((user) => ({
+    id: String(user.id),
+    name: (user.name ?? '').trim(),
+    dept_id: user.dept_id ?? null,
+    dept_name: user.dept_name ? user.dept_name.trim() : null,
+    email: user.email ? user.email.trim() : null,
+    mobile: user.mobile ? user.mobile.trim() : null,
+  }));
+
+  return {
+    records: pageItems,
+    pagination: {
+      page: safePage,
+      total_record: totalRecord,
+      total_page: totalPage,
+    },
+  };
+}
+
+/**
+ * Changes the assigned manager of an existing Getfly customer via
+ * POST /api/v3/account/{ID}/manager. Pass `0` to unassign the customer.
+ */
+export async function changeAccountManager(
+  accountId: string,
+  accountManagerId: number
+): Promise<unknown> {
+  const cleanAccountId = accountId.trim();
+  const safeManagerId = Math.max(Math.trunc(accountManagerId), 0);
+  return getflyRequest<unknown>(
+    `/account/${encodeURIComponent(cleanAccountId)}/manager`,
+    {
+      method: 'POST',
+      body: {
+        account_manager: safeManagerId,
+      },
+    }
+  );
 }
 
 export async function getAllMetadata(): Promise<GetflyMetadataBundle> {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  changeAccountManager,
   clearGetflyCache,
   createAccount,
   createOpportunity,
@@ -7,6 +8,7 @@ import {
   GetflyApiError,
   GetflyConfigError,
   listPublicCampaigns,
+  listUsers,
   searchAccounts,
 } from '@/lib/getfly-client';
 
@@ -266,5 +268,84 @@ describe('getfly-client', () => {
       custom_fields: { mo_ta_nhu_cau: 'Tư vấn' },
       referer: { utm_source: 'facebook', utm_campaign: 'ad_1' },
     });
+  });
+
+  it('lists Getfly users via GET, filters by name/dept, and clamps limit below 10', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            id: '11',
+            name: ' Nguyễn Sương ',
+            dept_id: '3',
+            dept_name: 'MARKETING',
+            email: 'suong@jw.vn ',
+            mobile: '',
+          },
+          {
+            id: '12',
+            name: 'Nguyễn Hoàng Hà Phương',
+            dept_id: '4',
+            dept_name: 'CHĂM SÓC KHÁCH HÀNG',
+            email: 'phuong@jw.vn',
+            mobile: '0909111222',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const byName = await listUsers('sương', 50, 1);
+    const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(calledUrl).toBe('https://demo.getflycrm.com/api/v3/users');
+    expect(calledInit.method).toBe('GET');
+    expect(byName.records).toEqual([
+      {
+        id: '11',
+        name: 'Nguyễn Sương',
+        dept_id: '3',
+        dept_name: 'MARKETING',
+        email: 'suong@jw.vn',
+        mobile: null,
+      },
+    ]);
+
+    const byDept = await listUsers('chăm sóc', 5, 1);
+    expect(byDept.records).toHaveLength(1);
+    expect(byDept.records[0].id).toBe('12');
+    expect(byDept.pagination).toEqual({
+      page: 1,
+      total_record: 1,
+      total_page: 1,
+    });
+  });
+
+  it('changes account manager and supports unassigning with 0', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ message: 'success' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await changeAccountManager('13', 20);
+    await changeAccountManager('13', 0);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [firstUrl, firstInit] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(firstUrl).toBe('https://demo.getflycrm.com/api/v3/account/13/manager');
+    expect(firstInit.method).toBe('POST');
+    expect(JSON.parse(String(firstInit.body))).toEqual({ account_manager: 20 });
+
+    const [, secondInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(JSON.parse(String(secondInit.body))).toEqual({ account_manager: 0 });
   });
 });
