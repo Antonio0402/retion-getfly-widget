@@ -129,14 +129,14 @@ describe('getfly-client', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(
-      createAccount({ account: { account_name: 'Test' } })
+      createAccount({ account: { account_name: 'Test', relation_id: '1' } })
     ).rejects.toMatchObject({
       name: 'GetflyApiError',
       status: 401,
     });
 
     await expect(
-      createAccount({ account: { account_name: 'Test' } })
+      createAccount({ account: { account_name: 'Test', relation_id: '1' } })
     ).rejects.toBeInstanceOf(GetflyApiError);
   });
 
@@ -239,7 +239,11 @@ describe('getfly-client', () => {
 
     await createOpportunity({
       campaign_id: '42',
-      account: { account_name: 'Nguyễn Văn A', phone_office: '0909123456' },
+      account: {
+        account_name: 'Nguyễn Văn A',
+        phone_office: '0909123456',
+        relation_id: '1',
+      },
       contacts: [
         {
           first_name: 'Trần B',
@@ -256,7 +260,11 @@ describe('getfly-client', () => {
     expect(oppUrl).toBe('https://demo.getflycrm.com/api/v3/opportunity');
     expect(oppInit.method).toBe('POST');
     expect(JSON.parse(String(oppInit.body))).toEqual({
-      account: { account_name: 'Nguyễn Văn A', phone_office: '0909123456' },
+      account: {
+        account_name: 'Nguyễn Văn A',
+        phone_office: '0909123456',
+        relation_id: '1',
+      },
       opportunity: { token_api: 'camp-secret-42' },
       contacts: [
         {

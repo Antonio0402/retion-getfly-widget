@@ -137,6 +137,7 @@ export interface WidgetFormState {
   /** Stored as HTML date format YYYY-MM-DD in UI state, converted to DD/MM/YYYY on submit. */
   birthday: string;
   account_types: string[];
+  account_source: string;
   industry: string;
   country_id: string;
   province_id: string;

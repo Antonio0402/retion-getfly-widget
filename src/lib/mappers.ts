@@ -5,6 +5,7 @@ import type {
   GetflyCustomField,
   GetflyCustomFieldOption,
   GetflyCustomFieldValue,
+  GetflySource,
   GetflyUpdatePayload,
 } from '@/types/getfly';
 import type {
@@ -25,6 +26,7 @@ export function createEmptyFormState(): WidgetFormState {
     billing_address_street: '',
     birthday: '',
     account_types: [],
+    account_source: '',
     industry: '',
     country_id: '',
     province_id: '',
@@ -318,6 +320,96 @@ export function getActiveCustomFieldOptions(
   return result;
 }
 
+function parsePositiveInt(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const num = Number(trimmed);
+  return num > 0 ? num : undefined;
+}
+
+/**
+ * Resolves a Getfly `source_id` from a numeric ID string or matching source label/code.
+ */
+export function resolveSourceId(
+  rawValue: string,
+  sources: GetflySource[] = []
+): number | undefined {
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const directId = parsePositiveInt(trimmed);
+  if (directId !== undefined) {
+    return directId;
+  }
+
+  const normalized = trimmed.toLowerCase();
+  const matched = sources.find(
+    (source) =>
+      source.source_name.trim().toLowerCase() === normalized ||
+      (source.source_code ?? '').trim().toLowerCase() === normalized
+  );
+  return matched ? parsePositiveInt(String(matched.source_id)) : undefined;
+}
+
+/**
+ * Normalizes account type IDs to a deduplicated list of positive numeric ID strings.
+ */
+function normalizeAccountTypeIds(rawTypes: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of rawTypes) {
+    const id = parsePositiveInt(raw);
+    if (id === undefined) {
+      continue;
+    }
+    const key = String(id);
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(key);
+    }
+  }
+  return result;
+}
+
+function resolveSelectOptionId(
+  rawValue: string,
+  options: GetflyCustomFieldOption[] = []
+): number | undefined {
+  const trimmed = rawValue.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const directId = parsePositiveInt(trimmed);
+  if (directId !== undefined) {
+    return directId;
+  }
+
+  const normalized = trimmed.toLowerCase();
+  for (const option of options) {
+    const resolved = resolveCustomFieldOption(option);
+    const candidates = [
+      option.list_value,
+      option.name,
+      option.label,
+      option.title,
+    ];
+    if (
+      candidates.some(
+        (label) => (label ?? '').trim().toLowerCase() === normalized
+      )
+    ) {
+      return parsePositiveInt(resolved.id);
+    }
+  }
+
+  return undefined;
+}
+
 function serializeContacts(contacts: WidgetContactRow[]): GetflyContactInput[] {
   return contacts
     .filter((row) => row.first_name.trim().length > 0)
@@ -365,12 +457,21 @@ function serializeCustomFields(
       continue;
     }
 
-    if (def?.field_htmltype === 'select' && /^\d+$/.test(trimmed)) {
-      result[key] = Number(trimmed);
-    } else if (
-      resolveCustomFieldControlType(def?.field_htmltype, def?.field_name) ===
-      'datetime-local'
-    ) {
+    const controlType = resolveCustomFieldControlType(
+      def?.field_htmltype,
+      def?.field_name
+    );
+
+    if (controlType === 'select') {
+      const optionId = resolveSelectOptionId(trimmed, def?.options);
+      if (optionId !== undefined) {
+        result[key] = optionId;
+      }
+      // Never fall through and emit a raw label for a select custom field.
+      continue;
+    }
+
+    if (controlType === 'datetime-local') {
       result[key] = formatDateTimeToGetfly(trimmed);
     } else {
       result[key] = trimmed;
@@ -380,24 +481,17 @@ function serializeCustomFields(
   return result;
 }
 
-function parsePositiveInt(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!trimmed || !/^\d+$/.test(trimmed)) {
-    return undefined;
-  }
-  const num = Number(trimmed);
-  return num > 0 ? num : undefined;
-}
-
 /**
  * Builds the JSON payload for POST /api/v3/account.
  */
 export function buildCreateAccountPayload(
   form: WidgetFormState,
-  customFieldDefs: GetflyCustomField[] = []
+  customFieldDefs: GetflyCustomField[] = [],
+  sources: GetflySource[] = []
 ): GetflyCreatePayload {
   const account: GetflyCreatePayload['account'] = {
     account_name: form.account_name.trim(),
+    relation_id: '1',
   };
 
   if (form.phone_office.trim()) {
@@ -416,8 +510,13 @@ export function buildCreateAccountPayload(
   if (formattedBirthday) {
     account.birthday = formattedBirthday;
   }
-  if (form.account_types.length > 0) {
-    account.account_type = form.account_types.join(',');
+  const accountTypeIds = normalizeAccountTypeIds(form.account_types);
+  if (accountTypeIds.length > 0) {
+    account.account_type = accountTypeIds.join(',');
+  }
+  const sourceId = resolveSourceId(form.account_source, sources);
+  if (sourceId !== undefined) {
+    account.account_source = sourceId;
   }
   const industryId = parsePositiveInt(form.industry);
   if (industryId !== undefined) {
@@ -471,10 +570,12 @@ export function buildCreateAccountPayload(
 export function buildUpdateAccountPayload(
   form: WidgetFormState,
   contactsDirty: boolean,
-  customFieldDefs: GetflyCustomField[] = []
+  customFieldDefs: GetflyCustomField[] = [],
+  sources: GetflySource[] = []
 ): GetflyUpdatePayload {
   const account: GetflyUpdatePayload['account'] = {
     account_name: form.account_name.trim(),
+    relation_id: '1',
   };
 
   if (form.phone_office.trim()) {
@@ -493,8 +594,13 @@ export function buildUpdateAccountPayload(
   if (formattedBirthday) {
     account.birthday = formattedBirthday;
   }
-  if (form.account_types.length > 0) {
-    account.account_type = form.account_types.join(',');
+  const accountTypeIds = normalizeAccountTypeIds(form.account_types);
+  if (accountTypeIds.length > 0) {
+    account.account_type = accountTypeIds.join(',');
+  }
+  const sourceId = resolveSourceId(form.account_source, sources);
+  if (sourceId !== undefined) {
+    account.account_source = sourceId;
   }
   const industryId = parsePositiveInt(form.industry);
   if (industryId !== undefined) {
@@ -538,13 +644,13 @@ export function buildUpdateAccountPayload(
  */
 export function mapAccountDetailToForm(
   detail: GetflyAccountDetail,
-  customFieldDefs: GetflyCustomField[]
+  customFieldDefs: GetflyCustomField[],
+  sources: GetflySource[] = []
 ): WidgetFormState {
   const info = detail.info;
-  const accountTypes = (info.account_type ?? '')
-    .split(',')
-    .map((id) => id.trim())
-    .filter((id) => id.length > 0 && id !== '0');
+  const accountTypes = normalizeAccountTypeIds(
+    (info.account_type ?? '').split(',')
+  );
 
   const rawGender = String(info.gender ?? '').trim();
   const gender: '' | '1' | '2' =
@@ -564,6 +670,13 @@ export function mapAccountDetailToForm(
       customFields[field.field_name] = parseDateTimeFromGetfly(
         rawVal !== null && rawVal !== undefined ? String(rawVal) : ''
       );
+    } else if (controlType === 'select') {
+      const optionId =
+        rawVal !== null && rawVal !== undefined
+          ? resolveSelectOptionId(String(rawVal), field.options)
+          : undefined;
+      customFields[field.field_name] =
+        optionId !== undefined ? String(optionId) : '';
     } else if (rawVal !== null && rawVal !== undefined) {
       customFields[field.field_name] = String(rawVal);
     } else {
@@ -583,9 +696,14 @@ export function mapAccountDetailToForm(
   );
 
   const normalizeId = (val: unknown): string => {
-    const str = String(val ?? '').trim();
-    return str === '0' ? '' : str;
+    const parsed = parsePositiveInt(String(val ?? ''));
+    return parsed !== undefined ? String(parsed) : '';
   };
+
+  const resolvedSourceId = resolveSourceId(
+    String(info.account_source ?? ''),
+    sources
+  );
 
   return {
     account_name: info.account_name ?? '',
@@ -595,7 +713,9 @@ export function mapAccountDetailToForm(
     billing_address_street: info.address ?? '',
     birthday: parseBirthdayFromGetfly(info.birthday),
     account_types: accountTypes,
-    industry: normalizeId(info.industry_id),
+    account_source:
+      resolvedSourceId !== undefined ? String(resolvedSourceId) : '',
+    industry: normalizeId(info.industry_id ?? info.industry),
     country_id: normalizeId(info.country_id),
     province_id: normalizeId(info.province_id),
     district_id: normalizeId(info.district_id),

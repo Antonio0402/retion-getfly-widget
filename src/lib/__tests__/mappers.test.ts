@@ -104,6 +104,7 @@ describe('mappers', () => {
       birthday: '20/05/1990',
       account_type: '1,3',
       industry: 2,
+      relation_id: '1',
     });
     expect(payload.contacts).toBeUndefined();
     expect(payload.referrer).toBeUndefined();
@@ -443,5 +444,78 @@ describe('mappers', () => {
         mo_ta_nhu_cau: '',
       }
     );
+  });
+
+  it('always sends relation_id "1" and maps labels to numeric IDs for account_source, account_types, and select custom fields', () => {
+    const sources = [
+      {
+        source_id: '53',
+        source_name: 'Facebook Inbox_TN_TM',
+        source_code: 'facebook_inboxtntm',
+      },
+    ];
+    const definitions: GetflyCustomField[] = [
+      {
+        field_id: '141',
+        field_htmltype: 'select',
+        field_name: 'phan_loai_data_trong_ngay_tao_co_hoi',
+        field_description: 'Phân loại Data',
+        options: [
+          {
+            field_id: '141',
+            list_option_id: '322',
+            list_value: 'DATA NÓNG',
+            invalid: '0',
+          },
+        ],
+      },
+    ];
+
+    const detail: GetflyAccountDetail = {
+      info: {
+        account_id: '13',
+        account_code: 'KH0013',
+        account_name: 'Bùi Thị Hiền',
+        relation_id: '20',
+        account_source: 'Facebook Inbox_TN_TM',
+        account_type: '7,18,7,invalid,51,0,51',
+        industry: '4',
+        phan_loai_data_trong_ngay_tao_co_hoi: 'DATA NÓNG',
+      },
+      contacts: [],
+    };
+
+    const hydrated = mapAccountDetailToForm(detail, definitions, sources);
+    expect(hydrated.account_source).toBe('53');
+    expect(hydrated.account_types).toEqual(['7', '18', '51']);
+    expect(hydrated.industry).toBe('4');
+    expect(hydrated.custom_fields).toEqual({
+      phan_loai_data_trong_ngay_tao_co_hoi: '322',
+    });
+
+    // Ensure unresolved select labels are dropped instead of sent to Getfly.
+    const form = {
+      ...hydrated,
+      custom_fields: {
+        phan_loai_data_trong_ngay_tao_co_hoi: 'UNKNOWN LABEL',
+      },
+    };
+    const createPayload = buildCreateAccountPayload(form, definitions, sources);
+    expect(createPayload.account.relation_id).toBe('1');
+    expect(createPayload.account.account_source).toBe(53);
+    expect(createPayload.account.account_type).toBe('7,18,51');
+    expect(createPayload.custom_fields).toBeUndefined();
+
+    const updatePayload = buildUpdateAccountPayload(
+      hydrated,
+      false,
+      definitions,
+      sources
+    );
+    expect(updatePayload.account.relation_id).toBe('1');
+    expect(updatePayload.account.account_source).toBe(53);
+    expect(updatePayload.custom_fields).toEqual({
+      phan_loai_data_trong_ngay_tao_co_hoi: 322,
+    });
   });
 });

@@ -16,6 +16,8 @@ export interface GetflyAccountInput {
   country_id?: number;
   province_id?: number;
   district_id?: number;
+  relation_id: '1';
+  account_source?: number;
 }
 
 export interface GetflyAccountUpdateInput {
@@ -30,6 +32,8 @@ export interface GetflyAccountUpdateInput {
   country_id?: number;
   province_id?: number;
   district_id?: number;
+  relation_id: '1';
+  account_source?: number;
 }
 
 export interface GetflyContactInput {
@@ -122,6 +126,7 @@ export interface GetflyAccountDetailInfo {
   province_name?: string | null;
   district_name?: string | null;
   country_name?: string | null;
+  industry?: string | number | null;
   industry_id?: string | number | null;
   industry_name?: string | null;
   gender?: string | number | null;

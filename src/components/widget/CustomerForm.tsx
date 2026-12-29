@@ -256,7 +256,11 @@ export function CustomerForm() {
 
       pushDebugEvent('getfly_api', `Tải chi tiết KH #${accountId}`, rawResponse);
 
-      const hydrated = mapAccountDetailToForm(detail, metadata.customFields);
+      const hydrated = mapAccountDetailToForm(
+        detail,
+        metadata.customFields,
+        metadata.sources
+      );
       setForm(hydrated);
       setContactsDirty(false);
       setEditingAccountId(detail.info.account_id);
@@ -406,7 +410,8 @@ export function CustomerForm() {
               ...buildUpdateAccountPayload(
                 form,
                 contactsDirty,
-                metadata.customFields
+                metadata.customFields,
+                metadata.sources
               ),
               ...campaignPatch,
             },
@@ -414,7 +419,11 @@ export function CustomerForm() {
         : {
             mode: 'create' as const,
             payload: {
-              ...buildCreateAccountPayload(form, metadata.customFields),
+              ...buildCreateAccountPayload(
+                form,
+                metadata.customFields,
+                metadata.sources
+              ),
               ...campaignPatch,
             },
           };
@@ -1048,6 +1057,26 @@ export function CustomerForm() {
               onChange={(loc) => setForm((prev) => ({ ...prev, ...loc }))}
             />
           ) : null}
+
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              Nguồn khách hàng (Getfly)
+            </label>
+            <select
+              value={form.account_source}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, account_source: e.target.value }))
+              }
+              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+            >
+              <option value="">-- Chọn nguồn --</option>
+              {metadata.sources.map((item) => (
+                <option key={item.source_id} value={item.source_id}>
+                  {item.source_name}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div>
             <label className="mb-1 block text-[11px] font-medium text-slate-600">

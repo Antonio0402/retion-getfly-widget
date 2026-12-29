@@ -43,6 +43,8 @@ export const accountInputSchema = z.object({
   country_id: z.number().int().positive().optional(),
   province_id: z.number().int().positive().optional(),
   district_id: z.number().int().positive().optional(),
+  relation_id: z.literal('1').default('1'),
+  account_source: z.number().int().positive().optional(),
 });
 
 export const accountUpdateInputSchema = accountInputSchema
