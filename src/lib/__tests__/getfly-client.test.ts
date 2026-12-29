@@ -164,7 +164,7 @@ describe('getfly-client', () => {
     expect(first.warnings).toEqual([]);
     expect(second.warnings).toEqual([]);
     expect(maxInFlight).toBeLessThanOrEqual(2);
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it('lists public campaigns via GET, filters by query, clamps limit below 10, and strips token_api', async () => {

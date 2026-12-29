@@ -192,13 +192,6 @@ export interface GetflySource {
   source_order?: string;
 }
 
-export interface GetflyRelation {
-  relation_id: string;
-  relation_name: string;
-  relation_code?: string;
-  description?: string;
-}
-
 export interface GetflyCountry {
   country_id: string;
   country_code?: string | null;
@@ -267,7 +260,6 @@ export interface GetflyMetadataBundle {
   types: GetflyAccountType[];
   industries: GetflyIndustry[];
   sources: GetflySource[];
-  relations: GetflyRelation[];
   customFields: GetflyCustomField[];
   countries: GetflyCountry[];
   warnings: string[];

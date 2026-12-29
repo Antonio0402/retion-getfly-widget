@@ -11,7 +11,6 @@ import {
   UserPlus,
   Save,
   RotateCcw,
-  MessageSquare,
   SlidersHorizontal,
   Users,
   FileText,
@@ -39,7 +38,6 @@ import {
   extractPrefillFromRetion,
   mapAccountDetailToForm,
 } from '@/lib/mappers';
-import { MOCK_CONVERSATIONS } from '@/lib/mock-data';
 import { ApiClientError } from '@/lib/query-keys';
 import type {
   GetflyCampaignItem,
@@ -97,7 +95,6 @@ const EMPTY_METADATA: GetflyMetadataBundle = {
   types: [],
   industries: [],
   sources: [],
-  relations: [],
   customFields: [],
   countries: [],
   warnings: [],
@@ -107,14 +104,10 @@ export function CustomerForm() {
   const {
     customerInfo,
     sourceMode,
-    selectedMockId,
-    selectMockConversation,
-    clearContext,
     resolvingToken,
     tokenWarning,
     debugEvents,
     pushDebugEvent,
-    mockModeEnabled,
   } = useRetionContext();
 
   // Parallel startup queries (eliminates health -> metadata waterfall).
@@ -514,7 +507,7 @@ export function CustomerForm() {
           <button
             type="button"
             onClick={() => setActiveModal('debug')}
-            title="Mock Mode & Debug Inspector"
+            title="Debug Inspector"
             className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100"
           >
             <Bug className="h-3 w-3 text-amber-600" />
@@ -1191,53 +1184,19 @@ export function CustomerForm() {
         ) : null}
       </WidgetModal>
 
-      {/* Modal 5: Mock Switcher & Debug Payload Inspector */}
+      {/* Modal 5: Debug Payload Inspector */}
       <WidgetModal
         open={activeModal === 'debug'}
-        title="Mock Mode & Debug Inspector"
+        title="Debug Inspector"
         onClose={() => setActiveModal(null)}
       >
-        <div className="space-y-2">
-          {mockModeEnabled ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600">
-                  <MessageSquare className="h-3 w-3 text-orange-600" />
-                  Mock Hội Thoại ({sourceMode})
-                </span>
-                {customerInfo ? (
-                  <button
-                    type="button"
-                    onClick={clearContext}
-                    className="text-[10px] font-medium text-slate-500 underline hover:text-slate-800"
-                  >
-                    Xóa trắng
-                  </button>
-                ) : null}
-              </div>
-              <select
-                value={selectedMockId}
-                onChange={(e) => selectMockConversation(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-orange-500 focus:outline-none"
-              >
-                <option value="">-- Chọn hội thoại mẫu --</option>
-                {MOCK_CONVERSATIONS.map((preset) => (
-                  <option key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-
-          {activeModal === 'debug' ? (
-            <DebugInspector
-              events={debugEvents}
-              customerInfo={customerInfo}
-              defaultOpen
-            />
-          ) : null}
-        </div>
+        {activeModal === 'debug' ? (
+          <DebugInspector
+            events={debugEvents}
+            customerInfo={customerInfo}
+            defaultOpen
+          />
+        ) : null}
       </WidgetModal>
     </div>
   );

@@ -22,7 +22,6 @@ export async function GET(): Promise<NextResponse> {
       process.env.RETION_DECODE_ENDPOINT?.trim()
     ),
     requiresPasscode: Boolean(process.env.WIDGET_ADMIN_PASSCODE?.trim()),
-    mockModeEnabled: process.env.NEXT_PUBLIC_ENABLE_MOCK_MODE === 'true',
   });
 }
 

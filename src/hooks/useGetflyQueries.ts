@@ -32,7 +32,6 @@ export interface HealthStatus {
   retionSecretConfigured: boolean;
   retionDecodeEndpointConfigured: boolean;
   requiresPasscode: boolean;
-  mockModeEnabled: boolean;
 }
 
 async function parseJsonSafe<T>(response: Response): Promise<T | null> {

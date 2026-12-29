@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { MOCK_CONVERSATIONS } from '@/lib/mock-data';
 import { ApiClientError, queryKeys } from '@/lib/query-keys';
 import type {
   DebugEventEntry,
@@ -25,9 +24,7 @@ interface ResolveApiResponse {
 
 export interface UseRetionContextResult {
   customerInfo: RetionCustomerInfo | null;
-  sourceMode: 'live' | 'mock' | 'manual';
-  selectedMockId: string;
-  selectMockConversation: (mockId: string) => void;
+  sourceMode: 'live' | 'manual';
   clearContext: () => void;
   resolvingToken: boolean;
   tokenWarning: string | null;
@@ -39,10 +36,10 @@ export interface UseRetionContextResult {
     summary: string,
     payload: unknown
   ) => void;
-  mockModeEnabled: boolean;
 }
 
 const RETION_RESOLVE_STALE_TIME_MS = 2 * 60 * 1000;
+const ALLOW_LOCALHOST_ORIGIN = process.env.NODE_ENV !== 'production';
 
 function createEventId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -64,7 +61,7 @@ function parseBooleanFlag(value: string): boolean {
   }
 }
 
-function isAllowedRetionOrigin(origin: string, allowLocalhost: boolean): boolean {
+function isAllowedRetionOrigin(origin: string): boolean {
   if (!origin) {
     return false;
   }
@@ -84,7 +81,7 @@ function isAllowedRetionOrigin(origin: string, allowLocalhost: boolean): boolean
       return true;
     }
     if (
-      allowLocalhost &&
+      ALLOW_LOCALHOST_ORIGIN &&
       (hostname === 'localhost' || hostname === '127.0.0.1')
     ) {
       return true;
@@ -105,15 +102,11 @@ function isAllowedRetionOrigin(origin: string, allowLocalhost: boolean): boolean
 export function useRetionContext(): UseRetionContextResult {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const mockModeEnabled = process.env.NEXT_PUBLIC_ENABLE_MOCK_MODE === 'true';
 
   const [customerInfo, setCustomerInfo] = useState<RetionCustomerInfo | null>(
     null
   );
-  const [sourceMode, setSourceMode] = useState<'live' | 'mock' | 'manual'>(
-    'manual'
-  );
-  const [selectedMockId, setSelectedMockId] = useState<string>('');
+  const [sourceMode, setSourceMode] = useState<'live' | 'manual'>('manual');
   const [resolvingToken, setResolvingToken] = useState(false);
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
   const [isPageAdmin, setIsPageAdmin] = useState(false);
@@ -186,7 +179,8 @@ export function useRetionContext(): UseRetionContextResult {
               | null;
             if (!res.ok || !parsed) {
               throw new ApiClientError(
-                parsed?.error ?? `Không thể giải mã token Retion (HTTP ${res.status}).`,
+                parsed?.error ??
+                  `Không thể giải mã token Retion (HTTP ${res.status}).`,
                 res.status
               );
             }
@@ -263,16 +257,6 @@ export function useRetionContext(): UseRetionContextResult {
         },
         'URL query'
       );
-      return;
-    }
-
-    if (mockModeEnabled && !customerInfo && sourceMode === 'manual') {
-      const firstMock = MOCK_CONVERSATIONS[0];
-      if (firstMock) {
-        setSelectedMockId(firstMock.id);
-        setSourceMode('mock');
-        setCustomerInfo(firstMock.info);
-      }
     }
     // Run only when URL searchParams change or on initial mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,7 +264,7 @@ export function useRetionContext(): UseRetionContextResult {
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
-      if (!isAllowedRetionOrigin(event.origin, mockModeEnabled)) {
+      if (!isAllowedRetionOrigin(event.origin)) {
         return;
       }
 
@@ -374,23 +358,10 @@ export function useRetionContext(): UseRetionContextResult {
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [mockModeEnabled, pushDebugEvent, resolveContext]);
-
-  const selectMockConversation = useCallback((mockId: string) => {
-    const preset = MOCK_CONVERSATIONS.find((item) => item.id === mockId);
-    if (!preset) {
-      return;
-    }
-    lastResolvedKeyRef.current = '';
-    setSelectedMockId(preset.id);
-    setSourceMode('mock');
-    setTokenWarning(null);
-    setCustomerInfo(preset.info);
-  }, []);
+  }, [pushDebugEvent, resolveContext]);
 
   const clearContext = useCallback(() => {
     lastResolvedKeyRef.current = '';
-    setSelectedMockId('');
     setSourceMode('manual');
     setTokenWarning(null);
     setClientId(null);
@@ -400,8 +371,6 @@ export function useRetionContext(): UseRetionContextResult {
   return {
     customerInfo,
     sourceMode,
-    selectedMockId,
-    selectMockConversation,
     clearContext,
     resolvingToken,
     tokenWarning,
@@ -409,6 +378,5 @@ export function useRetionContext(): UseRetionContextResult {
     clientId,
     debugEvents,
     pushDebugEvent,
-    mockModeEnabled,
   };
 }

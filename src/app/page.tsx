@@ -170,7 +170,7 @@ export default function SetupHomePage() {
                     ? "Đã bật giải mã Retion v2 (client_info)"
                     : health?.retionDecodeEndpointConfigured
                       ? "Đã bật RETION_DECODE_ENDPOINT"
-                      : "Chưa cấu hình RETION_SECRET_KEY (chỉ dùng Mock/Debug)"}
+                      : "Chưa cấu hình RETION_SECRET_KEY"}
                 </p>
               </div>
             </div>

@@ -14,7 +14,6 @@ import type {
   GetflyMetadataBundle,
   GetflyProvince,
   GetflyReferrerInput,
-  GetflyRelation,
   GetflySource,
   GetflyUpdatePayload,
   GetflyUserItem,
@@ -512,9 +511,8 @@ export async function getAllMetadata(): Promise<GetflyMetadataBundle> {
     ),
     getCachedArray<GetflyCountry>('countries', '/configs/countries'),
   ]);
-  const [sourcesRes, relationsRes] = await Promise.allSettled([
+  const [sourcesRes] = await Promise.allSettled([
     getCachedArray<GetflySource>('sources', '/account/account_sources'),
-    getCachedArray<GetflyRelation>('relations', '/account/relations'),
   ]);
 
   const warnings: string[] = [];
@@ -541,7 +539,6 @@ export async function getAllMetadata(): Promise<GetflyMetadataBundle> {
     types: unwrap(typesRes, 'Nhóm khách hàng'),
     industries: unwrap(industriesRes, 'Ngành kinh doanh'),
     sources: unwrap(sourcesRes, 'Nguồn khách hàng'),
-    relations: unwrap(relationsRes, 'Mối quan hệ'),
     customFields: unwrap(fieldsRes, 'Trường tùy chỉnh'),
     countries: unwrap(countriesRes, 'Quốc gia'),
     warnings,
