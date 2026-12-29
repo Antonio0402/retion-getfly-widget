@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/api-response';
-import { createAccount } from '@/lib/getfly-client';
+import { createAccount, createOpportunity } from '@/lib/getfly-client';
 import { createAccountSchema } from '@/lib/validation';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -21,7 +21,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const created = await createAccount(parsed.data);
+    const { campaign_id, ...accountPayload } = parsed.data;
+    const created = campaign_id
+      ? await createOpportunity({
+          campaign_id,
+          account: accountPayload.account,
+          contacts: accountPayload.contacts,
+          referrer: accountPayload.referrer,
+          custom_fields: accountPayload.custom_fields,
+        })
+      : await createAccount(accountPayload);
+
     return NextResponse.json({ ok: true, data: created }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

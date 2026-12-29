@@ -52,6 +52,7 @@ export interface GetflyCreatePayload {
   contacts?: GetflyContactInput[];
   referrer?: GetflyReferrerInput;
   custom_fields?: Record<string, GetflyCustomFieldValue>;
+  campaign_id?: string;
 }
 
 export interface GetflyUpdatePayload {
@@ -59,6 +60,7 @@ export interface GetflyUpdatePayload {
   contacts?: GetflyContactInput[];
   referrer?: GetflyReferrerInput;
   custom_fields?: Record<string, GetflyCustomFieldValue>;
+  campaign_id?: string;
 }
 
 export interface GetflyContactRecord {
@@ -204,6 +206,35 @@ export interface GetflyProvince {
 export interface GetflyDistrict {
   district_id: string;
   district_name: string;
+}
+
+export interface GetflyCampaignRaw {
+  campaign_id: string;
+  campaign_name: string;
+  token_api?: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+}
+
+/**
+ * Client-safe campaign projection with server-only `token_api` omitted.
+ */
+export interface GetflyCampaignItem {
+  campaign_id: string;
+  campaign_name: string;
+  description?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+}
+
+export interface GetflyCampaignListResponse {
+  records: GetflyCampaignItem[];
+  pagination: {
+    page: number;
+    total_record: number;
+    total_page: number;
+  };
 }
 
 export interface GetflyMetadataBundle {

@@ -9,6 +9,7 @@ import {
   mapAccountDetailToForm,
   parseBirthdayFromGetfly,
   resolveCustomFieldControlType,
+  resolveCustomFieldLabel,
   resolveCustomFieldOption,
 } from '@/lib/mappers';
 import type { GetflyAccountDetail, GetflyCustomField } from '@/types/getfly';
@@ -265,6 +266,77 @@ describe('mappers', () => {
     expect(resolveCustomFieldControlType('checkbox')).toBe('checkbox');
     expect(resolveCustomFieldControlType('href')).toBe('url');
     expect(resolveCustomFieldControlType('unknown_future_type')).toBe('text');
+  });
+
+  it('overrides mo_ta_nhu_cau ("Mô tả nhu cầu") to textarea with staff guidance label', () => {
+    expect(resolveCustomFieldControlType('textinput', 'mo_ta_nhu_cau')).toBe(
+      'textarea'
+    );
+    expect(
+      resolveCustomFieldControlType('textinput', 'google_sheet_quoc_gia')
+    ).toBe('text');
+
+    expect(
+      resolveCustomFieldLabel({
+        field_name: 'mo_ta_nhu_cau',
+        field_description: 'Mô tả nhu cầu',
+      })
+    ).toBe('Mô tả nhu cầu (Trực chat tóm tắt nhu cầu kèm link chat)');
+
+    expect(
+      resolveCustomFieldLabel({
+        field_name: 'mo_ta_nhu_cau',
+        field_description:
+          'Mô tả nhu cầu (Trực chat tóm tắt nhu cầu kèm link chat)',
+      })
+    ).toBe('Mô tả nhu cầu (Trực chat tóm tắt nhu cầu kèm link chat)');
+
+    expect(
+      resolveCustomFieldLabel({
+        field_name: 'google_sheet_quoc_gia',
+        field_description: 'Google Sheet Quốc gia',
+      })
+    ).toBe('Google Sheet Quốc gia');
+  });
+
+  it('overrides ngay_phau_thuat ("Ngày phẫu thuật") to datetime-local with round-trip formatting', () => {
+    expect(resolveCustomFieldControlType('textinput', 'ngay_phau_thuat')).toBe(
+      'datetime-local'
+    );
+
+    const definitions: GetflyCustomField[] = [
+      {
+        field_id: '126',
+        field_htmltype: 'textinput',
+        field_name: 'ngay_phau_thuat',
+        field_description: 'Ngày phẫu thuật',
+        options: [],
+      },
+    ];
+
+    const form = createEmptyFormState();
+    form.account_name = 'Trần Thị G';
+    form.custom_fields = {
+      ngay_phau_thuat: '2026-12-30T09:15',
+    };
+
+    const payload = buildCreateAccountPayload(form, definitions);
+    expect(payload.custom_fields).toEqual({
+      ngay_phau_thuat: '30/12/2026 09:15',
+    });
+
+    const detail: GetflyAccountDetail = {
+      info: {
+        account_id: '300',
+        account_code: 'KH300',
+        account_name: 'Trần Thị G',
+        ngay_phau_thuat: '30/12/2026 09:15',
+      },
+      contacts: [],
+    };
+    expect(mapAccountDetailToForm(detail, definitions).custom_fields).toEqual({
+      ngay_phau_thuat: '2026-12-30T09:15',
+    });
   });
 
   it('round-trips Getfly datetime, select, and textinput custom fields accurately', () => {

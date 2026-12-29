@@ -220,12 +220,24 @@ export type CustomFieldControlType =
   | 'url'
   | 'text';
 
+const MO_TA_NHU_CAU_HINT = '(Trực chat tóm tắt nhu cầu kèm link chat)';
+
 /**
- * Maps a Getfly `field_htmltype` string to the matching HTML control type.
+ * Maps a Getfly `field_htmltype` string to the matching HTML control type,
+ * with field-specific overrides for multi-line fields like `mo_ta_nhu_cau`.
  */
 export function resolveCustomFieldControlType(
-  htmlType?: string
+  htmlType?: string,
+  fieldName?: string
 ): CustomFieldControlType {
+  const normalizedName = (fieldName ?? '').trim().toLowerCase();
+  if (normalizedName === 'mo_ta_nhu_cau') {
+    return 'textarea';
+  }
+  if (normalizedName === 'ngay_phau_thuat') {
+    return 'datetime-local';
+  }
+
   switch ((htmlType ?? '').trim().toLowerCase()) {
     case 'select':
       return 'select';
@@ -242,6 +254,25 @@ export function resolveCustomFieldControlType(
     default:
       return 'text';
   }
+}
+
+/**
+ * Resolves the display label for a Getfly custom field, appending staff guidance
+ * to `mo_ta_nhu_cau` ("Mô tả nhu cầu").
+ */
+export function resolveCustomFieldLabel(
+  field: Pick<GetflyCustomField, 'field_name' | 'field_description'>
+): string {
+  const base = (field.field_description || field.field_name).trim();
+  const isNeedDescription =
+    field.field_name.trim().toLowerCase() === 'mo_ta_nhu_cau' ||
+    base.toLowerCase() === 'mô tả nhu cầu';
+
+  if (isNeedDescription && !base.includes(MO_TA_NHU_CAU_HINT)) {
+    return `${base} ${MO_TA_NHU_CAU_HINT}`;
+  }
+
+  return base;
 }
 
 /**
@@ -337,7 +368,8 @@ function serializeCustomFields(
     if (def?.field_htmltype === 'select' && /^\d+$/.test(trimmed)) {
       result[key] = Number(trimmed);
     } else if (
-      resolveCustomFieldControlType(def?.field_htmltype) === 'datetime-local'
+      resolveCustomFieldControlType(def?.field_htmltype, def?.field_name) ===
+      'datetime-local'
     ) {
       result[key] = formatDateTimeToGetfly(trimmed);
     } else {
@@ -521,7 +553,10 @@ export function mapAccountDetailToForm(
   const customFields: Record<string, string | boolean> = {};
   for (const field of customFieldDefs) {
     const rawVal = info[field.field_name];
-    const controlType = resolveCustomFieldControlType(field.field_htmltype);
+    const controlType = resolveCustomFieldControlType(
+      field.field_htmltype,
+      field.field_name
+    );
     if (controlType === 'checkbox') {
       customFields[field.field_name] =
         rawVal === true || rawVal === 1 || rawVal === '1';

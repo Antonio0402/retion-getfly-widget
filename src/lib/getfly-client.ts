@@ -2,13 +2,18 @@ import type {
   GetflyAccountDetail,
   GetflyAccountListResponse,
   GetflyAccountType,
+  GetflyCampaignListResponse,
+  GetflyCampaignRaw,
+  GetflyContactInput,
   GetflyCountry,
   GetflyCreatePayload,
   GetflyCustomField,
+  GetflyCustomFieldValue,
   GetflyDistrict,
   GetflyIndustry,
   GetflyMetadataBundle,
   GetflyProvince,
+  GetflyReferrerInput,
   GetflyRelation,
   GetflySource,
   GetflyUpdatePayload,
@@ -303,6 +308,121 @@ export async function getDistricts(
     `districts:${cleanProvinceId}`,
     `/configs/districts?province_id=${encodeURIComponent(cleanProvinceId)}`
   );
+}
+
+async function getRawCampaigns(): Promise<GetflyCampaignRaw[]> {
+  return getCachedArray<GetflyCampaignRaw>('campaigns', '/campaigns');
+}
+
+/**
+ * Returns paginated campaigns strictly below 10 per page with `token_api`
+ * stripped so campaign secrets never leave the server.
+ */
+export async function listPublicCampaigns(
+  q = '',
+  limit = 8,
+  page = 1
+): Promise<GetflyCampaignListResponse> {
+  const safeLimit = Math.min(Math.max(Math.trunc(limit) || 8, 1), 9);
+  const safePage = Math.max(Math.trunc(page) || 1, 1);
+  const normalizedQuery = q.trim().toLowerCase();
+
+  const rawCampaigns = await getRawCampaigns();
+  const filtered = normalizedQuery
+    ? rawCampaigns.filter(
+        (item) =>
+          item.campaign_name.toLowerCase().includes(normalizedQuery) ||
+          String(item.campaign_id).toLowerCase().includes(normalizedQuery)
+      )
+    : rawCampaigns;
+
+  const totalRecord = filtered.length;
+  const totalPage = totalRecord > 0 ? Math.ceil(totalRecord / safeLimit) : 0;
+  const offset = (safePage - 1) * safeLimit;
+  const pageItems = filtered.slice(offset, offset + safeLimit).map((item) => ({
+    campaign_id: String(item.campaign_id),
+    campaign_name: item.campaign_name,
+    description: item.description ?? null,
+    start_date: item.start_date ?? null,
+    end_date: item.end_date ?? null,
+  }));
+
+  return {
+    records: pageItems,
+    pagination: {
+      page: safePage,
+      total_record: totalRecord,
+      total_page: totalPage,
+    },
+  };
+}
+
+export interface CreateOpportunityInput {
+  campaign_id: string;
+  account: GetflyCreatePayload['account'] | GetflyUpdatePayload['account'];
+  contacts?: GetflyContactInput[];
+  referrer?: GetflyReferrerInput;
+  custom_fields?: Record<string, GetflyCustomFieldValue>;
+}
+
+/**
+ * Enrolls a customer into a Getfly campaign via POST /api/v3/opportunity,
+ * resolving `token_api` strictly on the server from the cached campaign list.
+ */
+export async function createOpportunity(
+  payload: CreateOpportunityInput
+): Promise<unknown> {
+  const cleanCampaignId = payload.campaign_id.trim();
+  const rawCampaigns = await getRawCampaigns();
+  const campaign = rawCampaigns.find(
+    (item) => String(item.campaign_id) === cleanCampaignId
+  );
+
+  if (!campaign || !campaign.token_api?.trim()) {
+    throw new GetflyApiError(
+      'Không tìm thấy chiến dịch hợp lệ trên Getfly CRM.',
+      400
+    );
+  }
+
+  const accountRecord: Record<string, unknown> = { ...payload.account };
+  if ('industry_id' in accountRecord && accountRecord.industry_id !== undefined) {
+    accountRecord.industry = accountRecord.industry_id;
+    delete accountRecord.industry_id;
+  }
+
+  const opportunityBody: Record<string, unknown> = {
+    account: accountRecord,
+    opportunity: {
+      token_api: campaign.token_api.trim(),
+    },
+  };
+
+  if (payload.contacts && payload.contacts.length > 0) {
+    opportunityBody.contacts = payload.contacts.map((contact) => ({
+      ...(contact.contact_id ? { contact_id: contact.contact_id } : {}),
+      first_name: contact.first_name,
+      ...(contact.email ? { email: contact.email } : {}),
+      ...(contact.phone_home ? { phone_mobile: contact.phone_home } : {}),
+      ...(contact.title ? { title: contact.title } : {}),
+    }));
+  }
+
+  if (payload.custom_fields && Object.keys(payload.custom_fields).length > 0) {
+    opportunityBody.custom_fields = payload.custom_fields;
+  }
+
+  if (
+    payload.referrer &&
+    (payload.referrer.utm_source || payload.referrer.utm_campaign)
+  ) {
+    opportunityBody.referer = payload.referrer;
+  }
+
+  return getflyRequest<unknown>('/opportunity', {
+    method: 'POST',
+    body: opportunityBody,
+  });
 }
 
 export async function getAllMetadata(): Promise<GetflyMetadataBundle> {

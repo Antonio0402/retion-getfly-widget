@@ -66,6 +66,7 @@ export const createAccountSchema = z.object({
   contacts: z.array(contactInputSchema).optional(),
   referrer: referrerSchema.optional(),
   custom_fields: customFieldsRecordSchema.optional(),
+  campaign_id: z.string().trim().optional(),
 });
 
 export const updateAccountSchema = z.object({
@@ -73,6 +74,13 @@ export const updateAccountSchema = z.object({
   contacts: z.array(contactInputSchema).optional(),
   referrer: referrerSchema.optional(),
   custom_fields: customFieldsRecordSchema.optional(),
+  campaign_id: z.string().trim().optional(),
+});
+
+export const campaignQuerySchema = z.object({
+  q: z.string().trim().default(''),
+  limit: z.coerce.number().int().min(1).max(9).default(8),
+  page: z.coerce.number().int().min(1).default(1),
 });
 
 export const searchQuerySchema = z.object({

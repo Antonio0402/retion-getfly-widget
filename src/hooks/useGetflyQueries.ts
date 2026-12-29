@@ -11,6 +11,7 @@ import { ApiClientError, queryKeys } from '@/lib/query-keys';
 import type {
   GetflyAccountDetail,
   GetflyAccountListResponse,
+  GetflyCampaignListResponse,
   GetflyCreatePayload,
   GetflyDistrict,
   GetflyMetadataBundle,
@@ -205,6 +206,64 @@ export function useGetflyAccountSearchQuery(params: {
       if (!res.ok || !json?.ok || !json.data) {
         throw new ApiClientError(
           json?.error ?? `Lỗi tìm kiếm khách hàng (HTTP ${res.status}).`,
+          res.status
+        );
+      }
+
+      return {
+        records: Array.isArray(json.data.records) ? json.data.records : [],
+        pagination: json.data.pagination ?? {
+          page: safePage,
+          total_record: json.data.records?.length ?? 0,
+          total_page: (json.data.records?.length ?? 0) > 0 ? 1 : 0,
+        },
+      };
+    },
+  });
+}
+
+/**
+ * Fetches paginated Getfly campaigns (limit clamped below 10) for the picker modal.
+ */
+export function useGetflyCampaignsQuery(params: {
+  q: string;
+  page: number;
+  limit?: number;
+  enabled?: boolean;
+}) {
+  const cleanQ = params.q.trim();
+  const safeLimit = Math.min(
+    Math.max(Math.trunc(params.limit ?? SEARCH_PAGE_LIMIT) || SEARCH_PAGE_LIMIT, 1),
+    9
+  );
+  const safePage = Math.max(Math.trunc(params.page) || 1, 1);
+
+  return useQuery({
+    queryKey: queryKeys.campaigns.list(cleanQ, safePage, safeLimit),
+    enabled: params.enabled ?? true,
+    staleTime: 5 * 60 * 1000,
+    placeholderData: keepPreviousData,
+    queryFn: async (): Promise<GetflyCampaignListResponse> => {
+      const searchParams = new URLSearchParams({
+        limit: String(safeLimit),
+        page: String(safePage),
+      });
+      if (cleanQ) {
+        searchParams.set('q', cleanQ);
+      }
+
+      const res = await fetch(
+        `/api/getfly/campaigns?${searchParams.toString()}`
+      );
+      const json = await parseJsonSafe<{
+        ok?: boolean;
+        data?: GetflyCampaignListResponse;
+        error?: string;
+      }>(res);
+
+      if (!res.ok || !json?.ok || !json.data) {
+        throw new ApiClientError(
+          json?.error ?? `Không tải được danh sách chiến dịch (HTTP ${res.status}).`,
           res.status
         );
       }

@@ -20,6 +20,7 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  Megaphone,
 } from 'lucide-react';
 import {
   SEARCH_PAGE_LIMIT,
@@ -38,7 +39,10 @@ import {
 } from '@/lib/mappers';
 import { MOCK_CONVERSATIONS } from '@/lib/mock-data';
 import { ApiClientError } from '@/lib/query-keys';
-import type { GetflyMetadataBundle } from '@/types/getfly';
+import type {
+  GetflyCampaignItem,
+  GetflyMetadataBundle,
+} from '@/types/getfly';
 import type { WidgetContactRow, WidgetFormState } from '@/types/retion';
 import { useRetionContext } from './useRetionContext';
 import { WidgetModal } from './WidgetModal';
@@ -48,6 +52,11 @@ const ModalFallback = () => (
 );
 
 // Dynamically load modal-only panels to keep the initial 395 x 300 iframe bundle lean.
+const CampaignPickerSection = dynamic(
+  () =>
+    import('./CampaignPickerSection').then((mod) => mod.CampaignPickerSection),
+  { loading: ModalFallback }
+);
 const ContactsSection = dynamic(
   () => import('./ContactsSection').then((mod) => mod.ContactsSection),
   { loading: ModalFallback }
@@ -68,6 +77,7 @@ const LocationCascader = dynamic(
 type ActiveModal =
   | null
   | 'search'
+  | 'campaign'
   | 'details'
   | 'contacts'
   | 'custom_fields'
@@ -120,6 +130,8 @@ export function CustomerForm() {
   const [editingAccountCode, setEditingAccountCode] = useState<string | null>(
     null
   );
+  const [selectedCampaign, setSelectedCampaign] =
+    useState<GetflyCampaignItem | null>(null);
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
 
@@ -185,6 +197,7 @@ export function CustomerForm() {
     setContactsDirty(false);
     setEditingAccountId(null);
     setEditingAccountCode(null);
+    setSelectedCampaign(null);
     setSubmitSuccess(null);
     setSubmitError(null);
     setDuplicateDismissed(false);
@@ -246,6 +259,7 @@ export function CustomerForm() {
   const handleSwitchBackToCreate = () => {
     setEditingAccountId(null);
     setEditingAccountCode(null);
+    setSelectedCampaign(null);
     setContactsDirty(false);
     setSubmitSuccess(null);
     setSubmitError(null);
@@ -298,19 +312,28 @@ export function CustomerForm() {
 
     const isUpdate = Boolean(editingAccountId);
     try {
+      const campaignPatch = selectedCampaign
+        ? { campaign_id: selectedCampaign.campaign_id }
+        : {};
       const variables = isUpdate
         ? {
             mode: 'update' as const,
             accountId: editingAccountId!,
-            payload: buildUpdateAccountPayload(
-              form,
-              contactsDirty,
-              metadata.customFields
-            ),
+            payload: {
+              ...buildUpdateAccountPayload(
+                form,
+                contactsDirty,
+                metadata.customFields
+              ),
+              ...campaignPatch,
+            },
           }
         : {
             mode: 'create' as const,
-            payload: buildCreateAccountPayload(form, metadata.customFields),
+            payload: {
+              ...buildCreateAccountPayload(form, metadata.customFields),
+              ...campaignPatch,
+            },
           };
 
       const { method, endpoint, rawResponse } =
@@ -321,10 +344,13 @@ export function CustomerForm() {
         response: rawResponse,
       });
 
+      const campaignSuffix = selectedCampaign
+        ? ` & gắn chiến dịch "${selectedCampaign.campaign_name}"`
+        : '';
       setSubmitSuccess(
         isUpdate
-          ? `Đã cập nhật KH ${editingAccountCode ?? `#${editingAccountId}`}.`
-          : `Đã tạo KH "${form.account_name.trim()}" trên Getfly!`
+          ? `Đã cập nhật KH ${editingAccountCode ?? `#${editingAccountId}`}${campaignSuffix}.`
+          : `Đã tạo KH "${form.account_name.trim()}"${campaignSuffix}!`
       );
       if (isUpdate) {
         setContactsDirty(false);
@@ -548,6 +574,28 @@ export function CustomerForm() {
           <div className="flex flex-wrap items-center gap-1 pt-0.5">
             <button
               type="button"
+              onClick={() => setActiveModal('campaign')}
+              title={
+                selectedCampaign
+                  ? `Chiến dịch: ${selectedCampaign.campaign_name}`
+                  : 'Chọn chiến dịch Getfly'
+              }
+              className={`inline-flex max-w-[160px] items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${
+                selectedCampaign
+                  ? 'border-orange-400 bg-orange-50 text-orange-800 hover:bg-orange-100'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50'
+              }`}
+            >
+              <Megaphone className="h-3 w-3 shrink-0" />
+              <span className="truncate">
+                {selectedCampaign
+                  ? selectedCampaign.campaign_name
+                  : 'Chiến dịch'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveModal('details')}
               className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
             >
@@ -761,7 +809,28 @@ export function CustomerForm() {
         </div>
       </WidgetModal>
 
-      {/* Modal 2: Details, Location, Industry, Account Types & UTM */}
+      {/* Modal 2: Campaign Picker (GET /api/v3/campaigns, limit 8 < 10) */}
+      <WidgetModal
+        open={activeModal === 'campaign'}
+        title="Chọn chiến dịch Getfly"
+        onClose={() => setActiveModal(null)}
+      >
+        {activeModal === 'campaign' ? (
+          <CampaignPickerSection
+            selectedCampaign={selectedCampaign}
+            getflyConfigured={getflyConfigured}
+            onSelect={(campaign) => {
+              setSelectedCampaign(campaign);
+              setActiveModal(null);
+            }}
+            onClear={() => {
+              setSelectedCampaign(null);
+            }}
+          />
+        ) : null}
+      </WidgetModal>
+
+      {/* Modal 3: Details, Location, Industry, Account Types & UTM */}
       <WidgetModal
         open={activeModal === 'details'}
         title="Chi tiết, Vị trí & Nguồn khách"

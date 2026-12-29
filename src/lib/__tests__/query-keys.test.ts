@@ -36,6 +36,13 @@ describe('query-keys', () => {
       '13',
       'ngay_hen_neu_co',
     ]);
+    expect(queryKeys.campaigns.list('nâng mũi', 1, 8)).toEqual([
+      'getfly',
+      'campaigns',
+      'nâng mũi',
+      1,
+      8,
+    ]);
     expect(queryKeys.retion.resolve('p|a|c||')).toEqual([
       'retion',
       'resolve',

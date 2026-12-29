@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/api-response';
-import { getAccountDetail, updateAccount } from '@/lib/getfly-client';
+import {
+  createOpportunity,
+  getAccountDetail,
+  updateAccount,
+} from '@/lib/getfly-client';
 import { updateAccountSchema } from '@/lib/validation';
 
 interface RouteContext {
@@ -51,7 +55,23 @@ export async function PUT(
       );
     }
 
-    const updated = await updateAccount(id, parsed.data);
+    const { campaign_id, ...accountUpdatePayload } = parsed.data;
+    const updated = await updateAccount(id, accountUpdatePayload);
+
+    if (campaign_id) {
+      const opportunity = await createOpportunity({
+        campaign_id,
+        account: accountUpdatePayload.account,
+        contacts: accountUpdatePayload.contacts,
+        referrer: accountUpdatePayload.referrer,
+        custom_fields: accountUpdatePayload.custom_fields,
+      });
+      return NextResponse.json({
+        ok: true,
+        data: { account: updated, opportunity },
+      });
+    }
+
     return NextResponse.json({ ok: true, data: updated });
   } catch (error) {
     return handleApiError(error);

@@ -50,6 +50,10 @@ export const queryKeys = {
     detail: (accountId: string, customFieldList: string) =>
       ['getfly', 'accounts', 'detail', accountId, customFieldList] as const,
   },
+  campaigns: {
+    list: (q: string, page: number, limit: number) =>
+      ['getfly', 'campaigns', q, page, limit] as const,
+  },
   retion: {
     resolve: (compositeKey: string) =>
       ['retion', 'resolve', compositeKey] as const,

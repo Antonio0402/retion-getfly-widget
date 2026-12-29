@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearGetflyCache,
   createAccount,
+  createOpportunity,
   getAllMetadata,
   GetflyApiError,
   GetflyConfigError,
+  listPublicCampaigns,
   searchAccounts,
 } from '@/lib/getfly-client';
 
@@ -161,5 +163,108 @@ describe('getfly-client', () => {
     expect(second.warnings).toEqual([]);
     expect(maxInFlight).toBeLessThanOrEqual(2);
     expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('lists public campaigns via GET, filters by query, clamps limit below 10, and strips token_api', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify([
+          {
+            campaign_id: '1',
+            campaign_name: 'Chiến dịch Nâng Mũi',
+            token_api: 'secret-token-1',
+            description: 'Desc 1',
+          },
+          {
+            campaign_id: '2',
+            campaign_name: 'Chiến dịch Nha Khoa',
+            token_api: 'secret-token-2',
+            description: 'Desc 2',
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await listPublicCampaigns('nâng mũi', 50, 1);
+
+    const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [
+      string,
+      RequestInit,
+    ];
+    expect(calledUrl).toBe('https://demo.getflycrm.com/api/v3/campaigns');
+    expect(calledInit.method).toBe('GET');
+    expect(result.records).toEqual([
+      {
+        campaign_id: '1',
+        campaign_name: 'Chiến dịch Nâng Mũi',
+        description: 'Desc 1',
+        start_date: null,
+        end_date: null,
+      },
+    ]);
+    expect('token_api' in result.records[0]).toBe(false);
+    expect(result.pagination).toEqual({
+      page: 1,
+      total_record: 1,
+      total_page: 1,
+    });
+  });
+
+  it('creates an opportunity using server-resolved token_api and phone_mobile contacts', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify([
+            {
+              campaign_id: '42',
+              campaign_name: 'Lead Facebook',
+              token_api: 'camp-secret-42',
+            },
+          ]),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'success' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await createOpportunity({
+      campaign_id: '42',
+      account: { account_name: 'Nguyễn Văn A', phone_office: '0909123456' },
+      contacts: [
+        {
+          first_name: 'Trần B',
+          phone_home: '0911222333',
+          email: 'b@example.com',
+        },
+      ],
+      referrer: { utm_source: 'facebook', utm_campaign: 'ad_1' },
+      custom_fields: { mo_ta_nhu_cau: 'Tư vấn' },
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [oppUrl, oppInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(oppUrl).toBe('https://demo.getflycrm.com/api/v3/opportunity');
+    expect(oppInit.method).toBe('POST');
+    expect(JSON.parse(String(oppInit.body))).toEqual({
+      account: { account_name: 'Nguyễn Văn A', phone_office: '0909123456' },
+      opportunity: { token_api: 'camp-secret-42' },
+      contacts: [
+        {
+          first_name: 'Trần B',
+          phone_mobile: '0911222333',
+          email: 'b@example.com',
+        },
+      ],
+      custom_fields: { mo_ta_nhu_cau: 'Tư vấn' },
+      referer: { utm_source: 'facebook', utm_campaign: 'ad_1' },
+    });
   });
 });

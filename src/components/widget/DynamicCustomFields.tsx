@@ -3,6 +3,7 @@
 import {
   getActiveCustomFieldOptions,
   resolveCustomFieldControlType,
+  resolveCustomFieldLabel,
 } from '@/lib/mappers';
 import type { GetflyCustomField } from '@/types/getfly';
 
@@ -29,10 +30,11 @@ export function DynamicCustomFields({
 
       <div className="mt-2.5 space-y-2.5">
         {definitions.map((field) => {
-          const label = (field.field_description || field.field_name).trim();
+          const label = resolveCustomFieldLabel(field);
           const currentValue = values[field.field_name];
           const controlType = resolveCustomFieldControlType(
-            field.field_htmltype
+            field.field_htmltype,
+            field.field_name
           );
 
           if (controlType === 'checkbox') {
