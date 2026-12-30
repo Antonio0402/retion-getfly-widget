@@ -5,12 +5,15 @@ import {
   useGetflyProvincesQuery,
 } from '@/hooks/useGetflyQueries';
 import type { GetflyCountry } from '@/types/getfly';
+import { WidgetSelect } from './WidgetSelect';
 
 interface LocationCascaderProps {
   countries: GetflyCountry[];
   countryId: string;
   provinceId: string;
   districtId: string;
+  requiredCountry?: boolean;
+  highlightMissingCountry?: boolean;
   onChange: (next: {
     country_id: string;
     province_id: string;
@@ -23,6 +26,8 @@ export function LocationCascader({
   countryId,
   provinceId,
   districtId,
+  requiredCountry = false,
+  highlightMissingCountry = false,
   onChange,
 }: LocationCascaderProps) {
   const provincesQuery = useGetflyProvincesQuery(countryId);
@@ -37,80 +42,73 @@ export function LocationCascader({
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       <div>
         <label className="mb-1 block text-[11px] font-medium text-slate-600">
-          Quốc gia
+          Quốc gia{' '}
+          {requiredCountry ? <span className="text-red-500">*</span> : null}
         </label>
-        <select
+        <WidgetSelect
           value={countryId}
-          onChange={(e) =>
+          label="Quốc gia"
+          placeholder="-- Chọn --"
+          required={requiredCountry}
+          invalid={highlightMissingCountry && !countryId.trim()}
+          options={countries.map((item) => ({
+            value: item.country_id,
+            label: item.country_name,
+          }))}
+          onChange={(nextCountryId) =>
             onChange({
-              country_id: e.target.value,
+              country_id: nextCountryId,
               province_id: '',
               district_id: '',
             })
           }
-          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
-        >
-          <option value="">-- Chọn --</option>
-          {countries.map((item) => (
-            <option key={item.country_id} value={item.country_id}>
-              {item.country_name}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       <div>
         <label className="mb-1 block text-[11px] font-medium text-slate-600">
           Tỉnh / TP
         </label>
-        <select
+        <WidgetSelect
           value={provinceId}
+          label="Tỉnh / TP"
           disabled={!countryId || loadingProvinces}
-          onChange={(e) =>
+          placeholder={loadingProvinces ? 'Đang tải...' : '-- Chọn --'}
+          options={provinces.map((item) => ({
+            value: item.province_id,
+            label: item.province_name,
+          }))}
+          onChange={(nextProvinceId) =>
             onChange({
               country_id: countryId,
-              province_id: e.target.value,
+              province_id: nextProvinceId,
               district_id: '',
             })
           }
-          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-        >
-          <option value="">
-            {loadingProvinces ? 'Đang tải...' : '-- Chọn --'}
-          </option>
-          {provinces.map((item) => (
-            <option key={item.province_id} value={item.province_id}>
-              {item.province_name}
-            </option>
-          ))}
-        </select>
+        />
       </div>
 
       <div>
         <label className="mb-1 block text-[11px] font-medium text-slate-600">
           Quận / Huyện
         </label>
-        <select
+        <WidgetSelect
           value={districtId}
+          label="Quận / Huyện"
           disabled={!provinceId || loadingDistricts}
-          onChange={(e) =>
+          placeholder={loadingDistricts ? 'Đang tải...' : '-- Chọn --'}
+          options={districts.map((item) => ({
+            value: item.district_id,
+            label: item.district_name,
+          }))}
+          onChange={(nextDistrictId) =>
             onChange({
               country_id: countryId,
               province_id: provinceId,
-              district_id: e.target.value,
+              district_id: nextDistrictId,
             })
           }
-          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-        >
-          <option value="">
-            {loadingDistricts ? 'Đang tải...' : '-- Chọn --'}
-          </option>
-          {districts.map((item) => (
-            <option key={item.district_id} value={item.district_id}>
-              {item.district_name}
-            </option>
-          ))}
-        </select>
+        />
       </div>
     </div>
   );

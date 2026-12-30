@@ -40,6 +40,7 @@ import {
   mapAccountDetailToForm,
 } from '@/lib/mappers';
 import { ApiClientError } from '@/lib/query-keys';
+import { getMissingRequiredFields } from '@/lib/required-fields';
 import type {
   GetflyCampaignItem,
   GetflyMetadataBundle,
@@ -49,6 +50,12 @@ import type { WidgetContactRow, WidgetFormState } from '@/types/retion';
 import type { ManagerTargetCustomer } from './ChangeManagerSection';
 import { useRetionContext } from './useRetionContext';
 import { WidgetModal } from './WidgetModal';
+import { WidgetSelect } from './WidgetSelect';
+
+const GENDER_OPTIONS = [
+  { value: '1', label: 'Nữ' },
+  { value: '2', label: 'Nam' },
+];
 
 const ModalFallback = () => (
   <div className="py-4 text-center text-[11px] text-slate-400">Đang tải...</div>
@@ -158,6 +165,25 @@ export function CustomerForm() {
 
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const isCreateMode = !editingAccountId;
+  // Derive missing mandatory fields during render instead of storing in state.
+  const missingCreateFields = isCreateMode
+    ? getMissingRequiredFields(form)
+    : [];
+  let missingMainCount = 0;
+  let missingDetailsCount = 0;
+  let missingCustomCount = 0;
+  for (const field of missingCreateFields) {
+    if (field.section === 'main') {
+      missingMainCount += 1;
+    } else if (field.section === 'details') {
+      missingDetailsCount += 1;
+    } else {
+      missingCustomCount += 1;
+    }
+  }
 
   const searchQuery = useGetflyAccountSearchQuery({
     phone: activeSearchPhone,
@@ -216,6 +242,7 @@ export function CustomerForm() {
     setSelectedCampaign(null);
     setSubmitSuccess(null);
     setSubmitError(null);
+    setSubmitAttempted(false);
     setDuplicateDismissed(false);
 
     const autoPhone = prefilled.phone_office.trim();
@@ -242,6 +269,7 @@ export function CustomerForm() {
     setLoadingDetailId(accountId);
     setSubmitError(null);
     setSubmitSuccess(null);
+    setSubmitAttempted(false);
 
     try {
       const customFieldNames = metadata.customFields
@@ -294,6 +322,7 @@ export function CustomerForm() {
     setContactsDirty(false);
     setSubmitSuccess(null);
     setSubmitError(null);
+    setSubmitAttempted(false);
     if (customerInfo) {
       setForm(extractPrefillFromRetion(customerInfo));
     } else {
@@ -390,12 +419,29 @@ export function CustomerForm() {
     setSubmitError(null);
     setSubmitSuccess(null);
 
-    if (!form.account_name.trim()) {
-      setSubmitError('Vui lòng nhập Tên khách hàng (bắt buộc).');
+    const isUpdate = Boolean(editingAccountId);
+    if (isUpdate) {
+      if (!form.account_name.trim()) {
+        setSubmitError('Vui lòng nhập Tên khách hàng (bắt buộc).');
+        return;
+      }
+    } else if (missingCreateFields.length > 0) {
+      setSubmitAttempted(true);
+      const labels = missingCreateFields.map((f) => f.label).join(', ');
+      setSubmitError(`Thiếu trường bắt buộc: ${labels}`);
+
+      // Jump straight to the first closed modal with missing required fields
+      // once the visible main fields are filled.
+      if (missingMainCount === 0) {
+        if (missingDetailsCount > 0) {
+          setActiveModal('details');
+        } else if (missingCustomCount > 0 && metadata.customFields.length > 0) {
+          setActiveModal('custom_fields');
+        }
+      }
       return;
     }
 
-    const isUpdate = Boolean(editingAccountId);
     try {
       const campaignPatch = selectedCampaign
         ? { campaign_id: selectedCampaign.campaign_id }
@@ -444,6 +490,8 @@ export function CustomerForm() {
       );
       if (isUpdate) {
         setContactsDirty(false);
+      } else {
+        setSubmitAttempted(false);
       }
     } catch (error) {
       setSubmitError(
@@ -642,6 +690,7 @@ export function CustomerForm() {
 
       {/* Essential Form Visible Directly in 395 x 300 */}
       <form
+        noValidate
         onSubmit={handleSubmit}
         className="flex min-h-0 flex-1 flex-col justify-between gap-1.5 rounded-lg border border-slate-200 bg-white p-2.5"
       >
@@ -670,7 +719,11 @@ export function CustomerForm() {
                 setForm((prev) => ({ ...prev, account_name: e.target.value }))
               }
               placeholder="Họ tên hoặc doanh nghiệp"
-              className="w-full rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-orange-500 focus:outline-none"
+              className={`w-full rounded-md border px-2 py-1 text-xs focus:border-orange-500 focus:outline-none ${
+                submitAttempted && !form.account_name.trim()
+                  ? 'border-red-400 bg-red-50/40'
+                  : 'border-slate-300'
+              }`}
             />
           </div>
 
@@ -680,17 +733,23 @@ export function CustomerForm() {
                 htmlFor="phone-office"
                 className="mb-0.5 block text-[10px] font-medium text-slate-600"
               >
-                Số điện thoại
+                Số điện thoại{' '}
+                {isCreateMode ? <span className="text-red-500">*</span> : null}
               </label>
               <input
                 id="phone-office"
                 type="tel"
+                required={isCreateMode}
                 value={form.phone_office}
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, phone_office: e.target.value }))
                 }
                 placeholder="09xxxxxxxx"
-                className="w-full rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-orange-500 focus:outline-none"
+                className={`w-full rounded-md border px-2 py-1 text-xs focus:border-orange-500 focus:outline-none ${
+                  isCreateMode && submitAttempted && !form.phone_office.trim()
+                    ? 'border-red-400 bg-red-50/40'
+                    : 'border-slate-300'
+                }`}
               />
             </div>
 
@@ -741,10 +800,19 @@ export function CustomerForm() {
             <button
               type="button"
               onClick={() => setActiveModal('details')}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${
+                isCreateMode && submitAttempted && missingDetailsCount > 0
+                  ? 'border-red-400 bg-red-50 text-red-800 hover:bg-red-100'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50'
+              }`}
             >
               <SlidersHorizontal className="h-3 w-3 text-slate-500" />
-              Chi tiết / Vị trí
+              <span>Chi tiết / Vị trí</span>
+              {isCreateMode && missingDetailsCount > 0 ? (
+                <span className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                  {missingDetailsCount}
+                </span>
+              ) : null}
             </button>
 
             <button
@@ -760,10 +828,19 @@ export function CustomerForm() {
               <button
                 type="button"
                 onClick={() => setActiveModal('custom_fields')}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${
+                  isCreateMode && submitAttempted && missingCustomCount > 0
+                    ? 'border-red-400 bg-red-50 text-red-800 hover:bg-red-100'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50'
+                }`}
               >
                 <FileText className="h-3 w-3 text-slate-500" />
-                Tùy chỉnh ({metadata.customFields.length})
+                <span>Tùy chỉnh ({metadata.customFields.length})</span>
+                {isCreateMode && missingCustomCount > 0 ? (
+                  <span className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                    {missingCustomCount}
+                  </span>
+                ) : null}
               </button>
             ) : null}
           </div>
@@ -771,9 +848,9 @@ export function CustomerForm() {
 
         <div className="space-y-1.5">
           {submitError ? (
-            <div className="flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-800">
-              <AlertCircle className="h-3 w-3 shrink-0 text-red-600" />
-              <span className="truncate">{submitError}</span>
+            <div className="flex max-h-10 items-start gap-1.5 overflow-y-auto rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] leading-snug text-red-800">
+              <AlertCircle className="mt-0.5 h-3 w-3 shrink-0 text-red-600" />
+              <span>{submitError}</span>
             </div>
           ) : null}
 
@@ -1030,20 +1107,18 @@ export function CustomerForm() {
               <label className="mb-1 block text-[11px] font-medium text-slate-600">
                 Giới tính
               </label>
-              <select
+              <WidgetSelect
                 value={form.gender}
-                onChange={(e) =>
+                label="Giới tính"
+                placeholder="-- Chọn --"
+                options={GENDER_OPTIONS}
+                onChange={(nextGender) =>
                   setForm((prev) => ({
                     ...prev,
-                    gender: e.target.value as '' | '1' | '2',
+                    gender: nextGender as '' | '1' | '2',
                   }))
                 }
-                className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
-              >
-                <option value="">-- Chọn --</option>
-                <option value="1">Nữ</option>
-                <option value="2">Nam</option>
-              </select>
+              />
             </div>
 
             <div>
@@ -1085,48 +1160,51 @@ export function CustomerForm() {
               countryId={form.country_id}
               provinceId={form.province_id}
               districtId={form.district_id}
+              requiredCountry={isCreateMode}
+              highlightMissingCountry={isCreateMode && submitAttempted}
               onChange={(loc) => setForm((prev) => ({ ...prev, ...loc }))}
             />
           ) : null}
 
           <div>
             <label className="mb-1 block text-[11px] font-medium text-slate-600">
-              Nguồn khách hàng (Getfly)
+              Nguồn khách hàng (Getfly){' '}
+              {isCreateMode ? <span className="text-red-500">*</span> : null}
             </label>
-            <select
+            <WidgetSelect
               value={form.account_source}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, account_source: e.target.value }))
+              label="Nguồn khách hàng"
+              placeholder="-- Chọn nguồn --"
+              required={isCreateMode}
+              invalid={
+                isCreateMode && submitAttempted && !form.account_source.trim()
               }
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
-            >
-              <option value="">-- Chọn nguồn --</option>
-              {metadata.sources.map((item) => (
-                <option key={item.source_id} value={item.source_id}>
-                  {item.source_name}
-                </option>
-              ))}
-            </select>
+              options={metadata.sources.map((item) => ({
+                value: item.source_id,
+                label: item.source_name,
+              }))}
+              onChange={(nextSource) =>
+                setForm((prev) => ({ ...prev, account_source: nextSource }))
+              }
+            />
           </div>
 
           <div>
             <label className="mb-1 block text-[11px] font-medium text-slate-600">
               Ngành kinh doanh
             </label>
-            <select
+            <WidgetSelect
               value={form.industry}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, industry: e.target.value }))
+              label="Ngành kinh doanh"
+              placeholder="-- Chọn ngành --"
+              options={metadata.industries.map((item) => ({
+                value: item.industry_id,
+                label: item.industry_name,
+              }))}
+              onChange={(nextIndustry) =>
+                setForm((prev) => ({ ...prev, industry: nextIndustry }))
               }
-              className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
-            >
-              <option value="">-- Chọn ngành --</option>
-              {metadata.industries.map((item) => (
-                <option key={item.industry_id} value={item.industry_id}>
-                  {item.industry_name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           {metadata.types.length > 0 ? (
@@ -1217,6 +1295,8 @@ export function CustomerForm() {
           <DynamicCustomFields
             definitions={metadata.customFields}
             values={form.custom_fields}
+            requireFields={isCreateMode}
+            highlightMissing={isCreateMode && submitAttempted}
             onChange={handleCustomFieldChange}
           />
         ) : null}

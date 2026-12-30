@@ -3,6 +3,7 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @theme inline {
@@ -16,4 +17,103 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+/* Crisp press feedback and targeted property transitions (never transition: all). */
+.widget-pressable {
+  transition:
+    transform 140ms var(--ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.widget-pressable:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.widget-modal-backdrop {
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.widget-modal-panel {
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: center;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.widget-select-popover {
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: var(--select-origin, top center);
+  transition:
+    opacity 150ms var(--ease-out),
+    transform 150ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+.widget-select-sheet {
+  opacity: 1;
+  transform: scale(1);
+  transform-origin: center;
+  transition:
+    opacity 170ms var(--ease-out),
+    transform 170ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.widget-select-option {
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .widget-select-trigger:hover:not(:disabled) {
+    border-color: #94a3b8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-pressable,
+  .widget-modal-backdrop,
+  .widget-modal-panel,
+  .widget-select-popover,
+  .widget-select-sheet {
+    transition: opacity 150ms ease;
+  }
+
+  .widget-pressable:active:not(:disabled) {
+    transform: none;
+  }
+
+  .widget-modal-panel,
+  .widget-select-popover,
+  .widget-select-sheet {
+    transform: none;
+
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+  }
 }

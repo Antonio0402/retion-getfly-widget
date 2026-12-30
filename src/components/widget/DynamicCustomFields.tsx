@@ -5,17 +5,26 @@ import {
   resolveCustomFieldControlType,
   resolveCustomFieldLabel,
 } from '@/lib/mappers';
+import {
+  isCustomFieldValueEmpty,
+  isRequiredCustomField,
+} from '@/lib/required-fields';
 import type { GetflyCustomField } from '@/types/getfly';
+import { WidgetSelect } from './WidgetSelect';
 
 interface DynamicCustomFieldsProps {
   definitions: GetflyCustomField[];
   values: Record<string, string | boolean>;
+  requireFields?: boolean;
+  highlightMissing?: boolean;
   onChange: (fieldName: string, value: string | boolean) => void;
 }
 
 export function DynamicCustomFields({
   definitions,
   values,
+  requireFields = false,
+  highlightMissing = false,
   onChange,
 }: DynamicCustomFieldsProps) {
   if (definitions.length === 0) {
@@ -36,21 +45,40 @@ export function DynamicCustomFields({
             field.field_htmltype,
             field.field_name
           );
+          const isRequired =
+            requireFields && isRequiredCustomField(field.field_name);
+          const isMissing =
+            isRequired &&
+            highlightMissing &&
+            isCustomFieldValueEmpty(currentValue);
+          const fieldBorderClass = isMissing
+            ? 'border-red-400 bg-red-50/40'
+            : 'border-slate-300 bg-white';
 
           if (controlType === 'checkbox') {
             const checked = currentValue === true || currentValue === '1';
             return (
               <label
                 key={field.field_id}
-                className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-xs text-slate-800"
+                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs text-slate-800 ${
+                  isMissing
+                    ? 'border-red-400 bg-red-50/40'
+                    : 'border-slate-200 bg-slate-50/70'
+                }`}
               >
                 <input
                   type="checkbox"
                   checked={checked}
+                  required={isRequired}
                   onChange={(e) => onChange(field.field_name, e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
                 />
-                <span>{label}</span>
+                <span>
+                  {label}
+                  {isRequired ? (
+                    <span className="ml-0.5 text-red-500">*</span>
+                  ) : null}
+                </span>
               </label>
             );
           }
@@ -67,19 +95,22 @@ export function DynamicCustomFields({
               <div key={field.field_id}>
                 <label className="mb-1 block text-[11px] font-medium text-slate-600">
                   {label}
+                  {isRequired ? (
+                    <span className="ml-0.5 text-red-500">*</span>
+                  ) : null}
                 </label>
-                <select
+                <WidgetSelect
                   value={selectedValue}
-                  onChange={(e) => onChange(field.field_name, e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
-                >
-                  <option value="">-- Chọn --</option>
-                  {activeOptions.map((opt, idx) => (
-                    <option key={`${opt.id}-${idx}`} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  label={label}
+                  placeholder="-- Chọn --"
+                  required={isRequired}
+                  invalid={isMissing}
+                  options={activeOptions.map((opt) => ({
+                    value: opt.id,
+                    label: opt.label,
+                  }))}
+                  onChange={(nextValue) => onChange(field.field_name, nextValue)}
+                />
               </div>
             );
           }
@@ -89,12 +120,16 @@ export function DynamicCustomFields({
               <div key={field.field_id}>
                 <label className="mb-1 block text-[11px] font-medium text-slate-600">
                   {label}
+                  {isRequired ? (
+                    <span className="ml-0.5 text-red-500">*</span>
+                  ) : null}
                 </label>
                 <textarea
                   rows={2}
+                  required={isRequired}
                   value={typeof currentValue === 'string' ? currentValue : ''}
                   onChange={(e) => onChange(field.field_name, e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
+                  className={`w-full rounded-lg border px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none ${fieldBorderClass}`}
                 />
               </div>
             );
@@ -104,13 +139,17 @@ export function DynamicCustomFields({
             <div key={field.field_id}>
               <label className="mb-1 block text-[11px] font-medium text-slate-600">
                 {label}
+                {isRequired ? (
+                  <span className="ml-0.5 text-red-500">*</span>
+                ) : null}
               </label>
               <input
                 type={controlType}
+                required={isRequired}
                 value={typeof currentValue === 'string' ? currentValue : ''}
                 onChange={(e) => onChange(field.field_name, e.target.value)}
                 placeholder={controlType === 'url' ? 'https://...' : ''}
-                className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
+                className={`w-full rounded-lg border px-2.5 py-1.5 text-xs text-slate-900 focus:border-orange-500 focus:outline-none ${fieldBorderClass}`}
               />
             </div>
           );

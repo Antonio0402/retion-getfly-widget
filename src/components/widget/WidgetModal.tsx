@@ -25,6 +25,9 @@ export function WidgetModal({
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
       if (event.key === 'Escape') {
         onClose();
       }
@@ -39,14 +42,14 @@ export function WidgetModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-1.5"
+      className="widget-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-1.5"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
     >
       <div
-        className="flex max-h-[calc(100vh-12px)] w-full max-w-[383px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
+        className="widget-modal-panel flex max-h-[calc(100vh-12px)] w-full max-w-[383px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 px-2.5 py-1.5">
@@ -57,7 +60,7 @@ export function WidgetModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="rounded-md p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+            className="widget-pressable rounded-md p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
           >
             <X className="h-3.5 w-3.5" />
           </button>

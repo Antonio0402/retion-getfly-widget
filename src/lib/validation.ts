@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { REQUIRED_CUSTOM_FIELDS } from './required-fields';
 
 /**
  * Validates YYYY-MM-DD (HTML date input) or DD/MM/YYYY (Getfly format) when non-empty.
@@ -63,13 +64,58 @@ export const customFieldsRecordSchema = z.record(
   z.union([z.string(), z.number()])
 );
 
-export const createAccountSchema = z.object({
-  account: accountInputSchema,
-  contacts: z.array(contactInputSchema).optional(),
-  referrer: referrerSchema.optional(),
-  custom_fields: customFieldsRecordSchema.optional(),
-  campaign_id: z.string().trim().optional(),
-});
+export const createAccountSchema = z
+  .object({
+    account: accountInputSchema,
+    contacts: z.array(contactInputSchema).optional(),
+    referrer: referrerSchema.optional(),
+    custom_fields: customFieldsRecordSchema.optional(),
+    campaign_id: z.string().trim().optional(),
+  })
+  .superRefine((data, ctx) => {
+    // Enforce all Getfly fields marked mandatory (`Bắt buộc = Có`) on create.
+    // `relation_id` is already defaulted/enforced to literal '1'.
+    if (!data.account.phone_office || !data.account.phone_office.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['account', 'phone_office'],
+        message: 'Điện thoại là bắt buộc',
+      });
+    }
+
+    if (!data.account.country_id) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['account', 'country_id'],
+        message: 'Quốc gia là bắt buộc',
+      });
+    }
+
+    if (!data.account.account_source) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['account', 'account_source'],
+        message: 'Nguồn Database là bắt buộc',
+      });
+    }
+
+    const customFields = data.custom_fields ?? {};
+    for (const field of REQUIRED_CUSTOM_FIELDS) {
+      const value = customFields[field.field_name];
+      const isMissing =
+        value === undefined ||
+        (typeof value === 'string' && value.trim().length === 0) ||
+        (typeof value === 'number' && (!Number.isFinite(value) || value <= 0));
+
+      if (isMissing) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['custom_fields', field.field_name],
+          message: `${field.label} là bắt buộc`,
+        });
+      }
+    }
+  });
 
 export const updateAccountSchema = z.object({
   account: accountUpdateInputSchema,
