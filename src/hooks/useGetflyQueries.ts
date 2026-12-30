@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { fetchWithClientCache } from '@/lib/client-cache';
 import { ApiClientError, queryKeys } from '@/lib/query-keys';
+import { getWidgetAuthHeaders } from '@/lib/widget-session-client';
 import type {
   GetflyAccountDetail,
   GetflyAccountListResponse,
@@ -28,10 +29,12 @@ export const SEARCH_PAGE_LIMIT = 8;
 export interface HealthStatus {
   ok: boolean;
   getflyConfigured: boolean;
-  getflyBaseUrl: string | null;
-  retionSecretConfigured: boolean;
-  retionDecodeEndpointConfigured: boolean;
   requiresPasscode: boolean;
+}
+
+export interface GetflyMetadataPayload {
+  metadata: GetflyMetadataBundle;
+  baseUrl: string | null;
 }
 
 async function parseJsonSafe<T>(response: Response): Promise<T | null> {
@@ -39,7 +42,7 @@ async function parseJsonSafe<T>(response: Response): Promise<T | null> {
 }
 
 /**
- * Fetches server configuration health status with a 60s client TTL cache.
+ * Fetches minimal server health status (no sensitive URLs or secrets exposed).
  */
 export function useHealthQuery() {
   return useQuery({
@@ -67,7 +70,7 @@ export function useHealthQuery() {
 }
 
 /**
- * Fetches Getfly metadata in parallel with health check.
+ * Fetches Getfly metadata (authenticated) in parallel with health check.
  * Partial responses containing warnings are never persisted in localStorage.
  */
 export function useGetflyMetadataQuery(enabled = true) {
@@ -75,14 +78,17 @@ export function useGetflyMetadataQuery(enabled = true) {
     queryKey: queryKeys.metadata,
     enabled,
     staleTime: METADATA_CACHE_TTL_MS,
-    queryFn: async (): Promise<GetflyMetadataBundle> =>
-      fetchWithClientCache<GetflyMetadataBundle>(
+    queryFn: async (): Promise<GetflyMetadataPayload> =>
+      fetchWithClientCache<GetflyMetadataPayload>(
         'metadata',
         async () => {
-          const res = await fetch('/api/getfly/metadata');
+          const res = await fetch('/api/getfly/metadata', {
+            headers: getWidgetAuthHeaders(),
+          });
           const json = await parseJsonSafe<{
             ok?: boolean;
             data?: GetflyMetadataBundle;
+            baseUrl?: string | null;
             error?: string;
           }>(res);
           if (!res.ok || !json?.ok || !json.data) {
@@ -91,10 +97,13 @@ export function useGetflyMetadataQuery(enabled = true) {
               res.status
             );
           }
-          return json.data;
+          return {
+            metadata: json.data,
+            baseUrl: json.baseUrl ?? null,
+          };
         },
         METADATA_CACHE_TTL_MS,
-        (data) => data.warnings.length === 0
+        (payload) => payload.metadata.warnings.length === 0
       ),
   });
 }
@@ -113,7 +122,8 @@ export function useGetflyProvincesQuery(countryId: string) {
         `provinces:${cleanId}`,
         async () => {
           const res = await fetch(
-            `/api/getfly/locations?country_id=${encodeURIComponent(cleanId)}`
+            `/api/getfly/locations?country_id=${encodeURIComponent(cleanId)}`,
+            { headers: getWidgetAuthHeaders() }
           );
           const json = await parseJsonSafe<{
             ok?: boolean;
@@ -147,7 +157,8 @@ export function useGetflyDistrictsQuery(provinceId: string) {
         `districts:${cleanId}`,
         async () => {
           const res = await fetch(
-            `/api/getfly/locations?province_id=${encodeURIComponent(cleanId)}`
+            `/api/getfly/locations?province_id=${encodeURIComponent(cleanId)}`,
+            { headers: getWidgetAuthHeaders() }
           );
           const json = await parseJsonSafe<{
             ok?: boolean;
@@ -195,7 +206,8 @@ export function useGetflyAccountSearchQuery(params: {
         page: String(safePage),
       });
       const res = await fetch(
-        `/api/getfly/accounts/search?${searchParams.toString()}`
+        `/api/getfly/accounts/search?${searchParams.toString()}`,
+        { headers: getWidgetAuthHeaders() }
       );
       const json = await parseJsonSafe<{
         ok?: boolean;
@@ -253,7 +265,8 @@ export function useGetflyCampaignsQuery(params: {
       }
 
       const res = await fetch(
-        `/api/getfly/campaigns?${searchParams.toString()}`
+        `/api/getfly/campaigns?${searchParams.toString()}`,
+        { headers: getWidgetAuthHeaders() }
       );
       const json = await parseJsonSafe<{
         ok?: boolean;
@@ -310,7 +323,9 @@ export function useGetflyUsersQuery(params: {
         searchParams.set('q', cleanQ);
       }
 
-      const res = await fetch(`/api/getfly/users?${searchParams.toString()}`);
+      const res = await fetch(`/api/getfly/users?${searchParams.toString()}`, {
+        headers: getWidgetAuthHeaders(),
+      });
       const json = await parseJsonSafe<{
         ok?: boolean;
         data?: GetflyUserListResponse;
@@ -354,7 +369,7 @@ export function useChangeAccountManagerMutation() {
       const endpoint = `/api/getfly/accounts/${encodeURIComponent(variables.accountId)}/manager`;
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getWidgetAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           account_manager: variables.accountManagerId,
         }),
@@ -409,7 +424,9 @@ export function useFetchAccountDetailMutation() {
         : '';
       const endpoint = `/api/getfly/accounts/${encodeURIComponent(accountId)}${query}`;
 
-      const res = await fetch(endpoint);
+      const res = await fetch(endpoint, {
+        headers: getWidgetAuthHeaders(),
+      });
       const json = await parseJsonSafe<{
         ok?: boolean;
         data?: GetflyAccountDetail;
@@ -470,7 +487,7 @@ export function useSaveAccountMutation() {
 
       const res = await fetch(endpoint, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: getWidgetAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(variables.payload),
       });
       const json = await parseJsonSafe<{

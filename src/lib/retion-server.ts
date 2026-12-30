@@ -419,7 +419,17 @@ export async function resolveRetionToken(
     }
   }
 
-  // 4. Safe JWT / base64url inspection fallback when secret key is not set.
+  // 4. Safe JWT / base64url inspection fallback ONLY outside production.
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      customerInfo: null,
+      decodedRaw: null,
+      source: 'unparsed',
+      warning:
+        'Chưa cấu hình RETION_SECRET_KEY hợp lệ để xác thực với Retion.',
+    };
+  }
+
   const inspectToken = partnerToken || accessToken;
   const segments = inspectToken.split('.');
   const candidateSegments =

@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/api-response';
 import { listUsers } from '@/lib/getfly-client';
 import { userQuerySchema } from '@/lib/validation';
+import { requireWidgetSession } from '@/lib/widget-auth';
 
-const CDN_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+const PRIVATE_CACHE_HEADERS = {
+  'Cache-Control': 'private, max-age=60',
 };
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
+  const session = requireWidgetSession(request);
+  if (session instanceof NextResponse) {
+    return session;
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const parsed = userQuerySchema.safeParse({
@@ -24,7 +30,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             parsed.error.issues[0]?.message ??
             'Tham số tìm kiếm nhân viên không hợp lệ.',
         },
-        { status: 400 }
+        { status: 400, headers: { 'Cache-Control': 'no-store' } }
       );
     }
 
@@ -35,7 +41,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
     return NextResponse.json(
       { ok: true, data: result },
-      { headers: CDN_CACHE_HEADERS }
+      { headers: PRIVATE_CACHE_HEADERS }
     );
   } catch (error) {
     return handleApiError(error);

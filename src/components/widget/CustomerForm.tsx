@@ -21,6 +21,7 @@ import {
   ChevronRight,
   Megaphone,
   UserCog,
+  Lock,
 } from 'lucide-react';
 import {
   SEARCH_PAGE_LIMIT,
@@ -104,16 +105,20 @@ export function CustomerForm() {
   const {
     customerInfo,
     sourceMode,
+    sessionStatus,
+    sessionError,
     resolvingToken,
     tokenWarning,
     debugEvents,
     pushDebugEvent,
   } = useRetionContext();
 
-  // Parallel startup queries (eliminates health -> metadata waterfall).
+  const isAuthenticated = sessionStatus === 'authenticated';
+
+  // Parallel startup queries only run once the Retion session is verified.
   const healthQuery = useHealthQuery();
   const metadataQuery = useGetflyMetadataQuery(
-    healthQuery.data?.getflyConfigured !== false
+    isAuthenticated && healthQuery.data?.getflyConfigured !== false
   );
 
   const getflyConfigured = healthQuery.data
@@ -121,10 +126,10 @@ export function CustomerForm() {
     : healthQuery.isError
       ? false
       : null;
-  const getflyBaseUrl = healthQuery.data?.getflyBaseUrl ?? null;
-  const metadata = metadataQuery.data ?? EMPTY_METADATA;
+  const getflyBaseUrl = metadataQuery.data?.baseUrl ?? null;
+  const metadata = metadataQuery.data?.metadata ?? EMPTY_METADATA;
   const loadingMetadata =
-    metadataQuery.isPending && getflyConfigured !== false;
+    isAuthenticated && metadataQuery.isPending && getflyConfigured !== false;
 
   const [form, setForm] = useState<WidgetFormState>(createEmptyFormState);
   const [contactsDirty, setContactsDirty] = useState(false);
@@ -158,7 +163,7 @@ export function CustomerForm() {
     phone: activeSearchPhone,
     page: searchPage,
     limit: SEARCH_PAGE_LIMIT,
-    enabled: getflyConfigured === true,
+    enabled: isAuthenticated && getflyConfigured === true,
   });
 
   const detailMutation = useFetchAccountDetailMutation();
@@ -455,6 +460,39 @@ export function CustomerForm() {
     (sourceMode === 'manual' ? 'NHẬP TAY' : 'RETION');
   const duplicateCount = duplicateMatches.length;
   const totalPages = Math.max(searchPagination.total_page || 0, 1);
+
+  if (!isAuthenticated) {
+    const isChecking =
+      sessionStatus === 'initializing' || sessionStatus === 'verifying';
+
+    return (
+      <div className="flex h-screen max-h-[300px] min-h-[300px] w-full max-w-[395px] items-center justify-center p-3">
+        <div className="w-full rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs">
+          {isChecking ? (
+            <div className="flex flex-col items-center gap-2 py-4">
+              <Loader2 className="h-6 w-6 animate-spin text-orange-600" />
+              <p className="text-xs font-medium text-slate-700">
+                Đang xác thực phiên Retion Chat...
+              </p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 py-2">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                <Lock className="h-4 w-4" />
+              </div>
+              <h1 className="text-xs font-bold text-slate-900">
+                Widget chỉ khả dụng bên trong Retion Chat
+              </h1>
+              <p className="text-[11px] leading-relaxed text-slate-600">
+                {sessionError ??
+                  'Vui lòng mở Widget từ giao diện hội thoại trên Retion Chat để xác thực phiên làm việc.'}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-screen max-h-[300px] min-h-[300px] w-full max-w-[395px] flex-col gap-1.5 overflow-hidden p-2">

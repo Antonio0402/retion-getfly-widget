@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const iframeCsp =
-      "frame-ancestors 'self' https://chat.retion.ai https://*.retion.ai https://*.botbanhang.vn";
+      "frame-ancestors 'self' https://retion.ai https://*.retion.ai https://botbanhang.vn https://*.botbanhang.vn";
 
     return [
       {

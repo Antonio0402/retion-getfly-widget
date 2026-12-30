@@ -130,11 +130,11 @@ function OAuthPopupContent() {
         ) : (
           <form onSubmit={handleConfirm} className="mt-5 space-y-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-              <p className="font-medium text-slate-700">Hệ thống đích:</p>
-              <p className="mt-0.5 font-mono text-slate-900">
+              <p className="font-medium text-slate-700">Trạng thái hệ thống:</p>
+              <p className="mt-0.5 text-slate-900">
                 {health?.getflyConfigured
-                  ? health.getflyBaseUrl
-                  : 'Chưa cấu hình GETFLY_BASE_URL'}
+                  ? 'Đã kết nối Getfly CRM.'
+                  : 'Chưa cấu hình kết nối Getfly CRM trên máy chủ.'}
               </p>
             </div>
 
@@ -153,9 +153,8 @@ function OAuthPopupContent() {
               <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <span>
-                  Máy chủ chưa cấu hình <code>GETFLY_BASE_URL</code> và{' '}
-                  <code>GETFLY_API_KEY</code>. Hãy thêm biến môi trường trước khi
-                  sử dụng.
+                  Máy chủ chưa cấu hình biến môi trường Getfly CRM. Hãy hoàn tất
+                  cấu hình trước khi cài đặt.
                 </span>
               </div>
             ) : null}

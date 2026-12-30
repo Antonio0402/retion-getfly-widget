@@ -1,20 +1,36 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { handleApiError } from '@/lib/api-response';
-import { getAllMetadata } from '@/lib/getfly-client';
+import { getAllMetadata, getGetflyConfig } from '@/lib/getfly-client';
+import { requireWidgetSession } from '@/lib/widget-auth';
 
-const CDN_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600',
+const PRIVATE_CACHE_HEADERS = {
+  'Cache-Control': 'private, max-age=60',
 };
 
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  const session = requireWidgetSession(request);
+  if (session instanceof NextResponse) {
+    return session;
+  }
+
   try {
     const metadata = await getAllMetadata();
+    let baseUrl: string | null = null;
+    try {
+      baseUrl = getGetflyConfig().baseUrl;
+    } catch {
+      baseUrl = null;
+    }
+
     const headers =
       metadata.warnings.length === 0
-        ? CDN_CACHE_HEADERS
+        ? PRIVATE_CACHE_HEADERS
         : { 'Cache-Control': 'no-store' };
 
-    return NextResponse.json({ ok: true, data: metadata }, { headers });
+    return NextResponse.json(
+      { ok: true, data: metadata, baseUrl },
+      { headers }
+    );
   } catch (error) {
     return handleApiError(error);
   }

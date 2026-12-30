@@ -117,17 +117,22 @@ async function getflyRequest<T>(
   } = {}
 ): Promise<T> {
   const { baseUrl, apiKey } = getGetflyConfig();
+  const proxyKey = process.env.GETFLY_CF_PROXY_KEY?.trim() ?? '';
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${baseUrl}/api/v3${normalizedPath}`;
+  const headers: Record<string, string> = {
+    'X-API-KEY': apiKey,
+    'Content-Type': 'application/json',
+  };
+  if (proxyKey) {
+    headers['X-Widget-Proxy-Key'] = proxyKey;
+  }
 
   let response: Response;
   try {
     response = await fetch(url, {
       method: options.method ?? 'GET',
-      headers: {
-        'X-API-KEY': apiKey,
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       cache: 'no-store',

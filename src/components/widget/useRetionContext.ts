@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiClientError, queryKeys } from '@/lib/query-keys';
+import { setWidgetSessionToken } from '@/lib/widget-session-client';
 import type {
   DebugEventEntry,
   RetionChatboxEvent,
@@ -13,18 +14,29 @@ import type {
 
 interface ResolveApiResponse {
   ok: boolean;
+  code?: string;
   data?: {
     customerInfo: RetionCustomerInfo | null;
     decodedRaw: unknown;
     source: string;
     warning?: string;
+    sessionToken?: string;
   };
   error?: string;
 }
 
+export type WidgetSessionStatus =
+  | 'initializing'
+  | 'verifying'
+  | 'authenticated'
+  | 'blocked_standalone'
+  | 'unauthorized';
+
 export interface UseRetionContextResult {
   customerInfo: RetionCustomerInfo | null;
   sourceMode: 'live' | 'manual';
+  sessionStatus: WidgetSessionStatus;
+  sessionError: string | null;
   clearContext: () => void;
   resolvingToken: boolean;
   tokenWarning: string | null;
@@ -39,7 +51,7 @@ export interface UseRetionContextResult {
 }
 
 const RETION_RESOLVE_STALE_TIME_MS = 2 * 60 * 1000;
-const ALLOW_LOCALHOST_ORIGIN = process.env.NODE_ENV !== 'production';
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 function createEventId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -81,7 +93,7 @@ function isAllowedRetionOrigin(origin: string): boolean {
       return true;
     }
     if (
-      ALLOW_LOCALHOST_ORIGIN &&
+      !IS_PRODUCTION &&
       (hostname === 'localhost' || hostname === '127.0.0.1')
     ) {
       return true;
@@ -92,12 +104,23 @@ function isAllowedRetionOrigin(origin: string): boolean {
   return false;
 }
 
+function isEmbeddedInIframe(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    return window.self !== window.top;
+  } catch {
+    // Cross-origin frame access throws SecurityError, confirming iframe embedding.
+    return true;
+  }
+}
+
 /**
  * Manages Retion iframe lifecycle matching `bbh-chatbox-widget-js-sdk` v1.0.13:
- * reads v2 (`partner_token`, `client_id`, `message_id`, `comment_id`) and legacy
- * (`access_token`) query params, listens for origin-verified `CHATBOX` `RELOAD`
- * postMessage events, and caches `/api/retion/resolve` via TanStack Query so
- * switching back to a recent conversation is instant.
+ * enforces iframe embedding in production, exchanges tokens server-side for an
+ * in-memory HMAC-signed bearer session token, and listens for origin-verified
+ * `CHATBOX` `RELOAD` postMessage events.
  */
 export function useRetionContext(): UseRetionContextResult {
   const searchParams = useSearchParams();
@@ -107,6 +130,9 @@ export function useRetionContext(): UseRetionContextResult {
     null
   );
   const [sourceMode, setSourceMode] = useState<'live' | 'manual'>('manual');
+  const [sessionStatus, setSessionStatus] =
+    useState<WidgetSessionStatus>('initializing');
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [resolvingToken, setResolvingToken] = useState(false);
   const [tokenWarning, setTokenWarning] = useState<string | null>(null);
   const [isPageAdmin, setIsPageAdmin] = useState(false);
@@ -153,6 +179,10 @@ export function useRetionContext(): UseRetionContextResult {
       }
 
       setResolvingToken(true);
+      setSessionStatus((prev) =>
+        prev === 'authenticated' ? 'authenticated' : 'verifying'
+      );
+      setSessionError(null);
       setTokenWarning(null);
       setSourceMode('live');
 
@@ -180,7 +210,7 @@ export function useRetionContext(): UseRetionContextResult {
             if (!res.ok || !parsed) {
               throw new ApiClientError(
                 parsed?.error ??
-                  `Không thể giải mã token Retion (HTTP ${res.status}).`,
+                  `Không thể xác thực phiên làm việc với Retion (HTTP ${res.status}).`,
                 res.status
               );
             }
@@ -191,6 +221,19 @@ export function useRetionContext(): UseRetionContextResult {
         pushDebugEvent('token_resolve', `Giải mã (${originLabel})`, json);
 
         if (json.ok && json.data) {
+          if (json.data.sessionToken) {
+            setWidgetSessionToken(json.data.sessionToken);
+            setSessionStatus('authenticated');
+            setSessionError(null);
+          } else {
+            setWidgetSessionToken(null);
+            setSessionStatus('unauthorized');
+            setSessionError(
+              json.data.warning ??
+                'Không nhận được phiên làm việc hợp lệ từ Retion.'
+            );
+          }
+
           if (json.data.customerInfo) {
             setCustomerInfo(json.data.customerInfo);
             const resolvedClientId =
@@ -203,14 +246,22 @@ export function useRetionContext(): UseRetionContextResult {
             setTokenWarning(json.data.warning);
           }
         } else {
+          setWidgetSessionToken(null);
+          setSessionStatus('unauthorized');
+          setSessionError(json.error ?? 'Không thể giải mã token Retion.');
           setTokenWarning(json.error ?? 'Không thể giải mã token Retion.');
         }
       } catch (error) {
-        setTokenWarning(
+        lastResolvedKeyRef.current = '';
+        setWidgetSessionToken(null);
+        const message =
           error instanceof Error
             ? error.message
-            : 'Lỗi mạng khi gọi /api/retion/resolve.'
-        );
+            : 'Lỗi mạng khi gọi /api/retion/resolve.';
+
+        setSessionStatus('unauthorized');
+        setSessionError(message);
+        setTokenWarning(message);
       } finally {
         setResolvingToken(false);
       }
@@ -219,6 +270,13 @@ export function useRetionContext(): UseRetionContextResult {
   );
 
   useEffect(() => {
+    if (IS_PRODUCTION && !isEmbeddedInIframe()) {
+      setWidgetSessionToken(null);
+      setSessionStatus('blocked_standalone');
+      setSessionError('Widget chỉ khả dụng bên trong Retion Chat.');
+      return;
+    }
+
     const paramObject: Record<string, string> = {};
     searchParams.forEach((value, key) => {
       paramObject[key] = value;
@@ -257,12 +315,24 @@ export function useRetionContext(): UseRetionContextResult {
         },
         'URL query'
       );
+      return;
     }
+
+    setSessionStatus((prev) =>
+      prev === 'authenticated' ? 'authenticated' : 'unauthorized'
+    );
+    setSessionError(
+      'Chưa nhận được token phiên chat từ Retion. Hãy mở Widget từ hội thoại trên Retion Chat.'
+    );
     // Run only when URL searchParams change or on initial mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
   useEffect(() => {
+    if (IS_PRODUCTION && !isEmbeddedInIframe()) {
+      return;
+    }
+
     const handleMessage = (event: MessageEvent) => {
       if (!isAllowedRetionOrigin(event.origin)) {
         return;
@@ -323,7 +393,7 @@ export function useRetionContext(): UseRetionContextResult {
         return;
       }
 
-      // Support direct token or CustomerInfo payloads from trusted Retion origins.
+      // Support direct token payloads from trusted Retion origins.
       const directPartnerToken =
         typeof record.partner_token === 'string' ? record.partner_token : '';
       const directAccessToken =
@@ -344,7 +414,9 @@ export function useRetionContext(): UseRetionContextResult {
         return;
       }
 
+      // Never accept unverified raw CustomerInfo in production.
       if (
+        !IS_PRODUCTION &&
         'public_profile' in record &&
         record.public_profile &&
         typeof record.public_profile === 'object'
@@ -362,6 +434,7 @@ export function useRetionContext(): UseRetionContextResult {
 
   const clearContext = useCallback(() => {
     lastResolvedKeyRef.current = '';
+    setWidgetSessionToken(null);
     setSourceMode('manual');
     setTokenWarning(null);
     setClientId(null);
@@ -371,6 +444,8 @@ export function useRetionContext(): UseRetionContextResult {
   return {
     customerInfo,
     sourceMode,
+    sessionStatus,
+    sessionError,
     clearContext,
     resolvingToken,
     tokenWarning,

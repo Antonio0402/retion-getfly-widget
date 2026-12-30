@@ -356,4 +356,31 @@ describe('getfly-client', () => {
     const [, secondInit] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(JSON.parse(String(secondInit.body))).toEqual({ account_manager: 0 });
   });
+
+  it('sends X-Widget-Proxy-Key header only when GETFLY_CF_PROXY_KEY is configured', async () => {
+    process.env.GETFLY_CF_PROXY_KEY = 'cf-proxy-secret-xyz';
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response(JSON.stringify({ records: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await searchAccounts('0383406591');
+    const [, withKeyInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(withKeyInit.headers).toEqual({
+      'X-API-KEY': 'test-api-key-30-chars-example0',
+      'Content-Type': 'application/json',
+      'X-Widget-Proxy-Key': 'cf-proxy-secret-xyz',
+    });
+
+    process.env.GETFLY_CF_PROXY_KEY = '';
+    await searchAccounts('0383406591');
+    const [, withoutKeyInit] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(withoutKeyInit.headers).toEqual({
+      'X-API-KEY': 'test-api-key-30-chars-example0',
+      'Content-Type': 'application/json',
+    });
+  });
 });
