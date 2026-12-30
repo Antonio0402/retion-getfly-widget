@@ -52,6 +52,7 @@ export interface UseRetionContextResult {
 
 const RETION_RESOLVE_STALE_TIME_MS = 2 * 60 * 1000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const IS_DEVELOPMENT = process.env.NODE_ENV === 'development';
 
 function createEventId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -225,6 +226,10 @@ export function useRetionContext(): UseRetionContextResult {
             setWidgetSessionToken(json.data.sessionToken);
             setSessionStatus('authenticated');
             setSessionError(null);
+          } else if (IS_DEVELOPMENT) {
+            setWidgetSessionToken(null);
+            setSessionStatus('authenticated');
+            setSessionError(null);
           } else {
             setWidgetSessionToken(null);
             setSessionStatus('unauthorized');
@@ -247,9 +252,16 @@ export function useRetionContext(): UseRetionContextResult {
           }
         } else {
           setWidgetSessionToken(null);
-          setSessionStatus('unauthorized');
-          setSessionError(json.error ?? 'Không thể giải mã token Retion.');
-          setTokenWarning(json.error ?? 'Không thể giải mã token Retion.');
+          const errorMessage =
+            json.error ?? 'Không thể giải mã token Retion.';
+          if (IS_DEVELOPMENT) {
+            setSessionStatus('authenticated');
+            setSessionError(null);
+          } else {
+            setSessionStatus('unauthorized');
+            setSessionError(errorMessage);
+          }
+          setTokenWarning(errorMessage);
         }
       } catch (error) {
         lastResolvedKeyRef.current = '';
@@ -259,8 +271,13 @@ export function useRetionContext(): UseRetionContextResult {
             ? error.message
             : 'Lỗi mạng khi gọi /api/retion/resolve.';
 
-        setSessionStatus('unauthorized');
-        setSessionError(message);
+        if (IS_DEVELOPMENT) {
+          setSessionStatus('authenticated');
+          setSessionError(null);
+        } else {
+          setSessionStatus('unauthorized');
+          setSessionError(message);
+        }
         setTokenWarning(message);
       } finally {
         setResolvingToken(false);
@@ -315,6 +332,12 @@ export function useRetionContext(): UseRetionContextResult {
         },
         'URL query'
       );
+      return;
+    }
+
+    if (IS_DEVELOPMENT) {
+      setSessionStatus('authenticated');
+      setSessionError(null);
       return;
     }
 

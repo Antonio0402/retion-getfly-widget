@@ -428,7 +428,9 @@ export function CustomerForm() {
     } else if (missingCreateFields.length > 0) {
       setSubmitAttempted(true);
       const labels = missingCreateFields.map((f) => f.label).join(', ');
-      setSubmitError(`Thiếu trường bắt buộc: ${labels}`);
+      setSubmitError(
+        `Thiếu ${missingCreateFields.length} trường bắt buộc: ${labels}`
+      );
 
       // Jump straight to the first closed modal with missing required fields
       // once the visible main fields are filled.
@@ -514,24 +516,24 @@ export function CustomerForm() {
       sessionStatus === 'initializing' || sessionStatus === 'verifying';
 
     return (
-      <div className="flex h-screen max-h-[300px] min-h-[300px] w-full max-w-[395px] items-center justify-center p-3">
-        <div className="w-full rounded-xl border border-slate-200 bg-white p-4 text-center shadow-xs">
+      <div className="flex min-h-screen w-full items-center justify-center p-4">
+        <div className="w-full rounded-xl border border-slate-200 bg-white p-5 text-center shadow-xs">
           {isChecking ? (
-            <div className="flex flex-col items-center gap-2 py-4">
+            <div className="flex flex-col items-center gap-2.5 py-4">
               <Loader2 className="h-6 w-6 animate-spin text-orange-600" />
-              <p className="text-xs font-medium text-slate-700">
+              <p className="text-sm font-medium text-slate-700">
                 Đang xác thực phiên Retion Chat...
               </p>
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-2 py-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600">
-                <Lock className="h-4 w-4" />
+            <div className="flex flex-col items-center gap-2.5 py-2">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                <Lock className="h-5 w-5" />
               </div>
-              <h1 className="text-xs font-bold text-slate-900">
+              <h1 className="text-sm font-bold text-slate-900">
                 Widget chỉ khả dụng bên trong Retion Chat
               </h1>
-              <p className="text-[11px] leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-slate-600">
                 {sessionError ??
                   'Vui lòng mở Widget từ giao diện hội thoại trên Retion Chat để xác thực phiên làm việc.'}
               </p>
@@ -543,16 +545,16 @@ export function CustomerForm() {
   }
 
   return (
-    <div className="flex h-screen max-h-[300px] min-h-[300px] w-full max-w-[395px] flex-col gap-1.5 overflow-hidden p-2">
-      {/* Compact Header (395 x 300 shell) */}
-      <header className="flex shrink-0 items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+    <div className="flex min-h-screen w-full flex-col gap-2.5 p-3">
+      {/* Adaptive Header (fits 395 x 300 and taller Retion sidebar cards) */}
+      <header className="flex shrink-0 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <h1 className="truncate text-xs font-bold text-slate-900">
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-sm font-bold text-slate-900">
               Getfly CRM
             </h1>
             <span
-              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                 editingAccountId
                   ? 'bg-amber-100 text-amber-800'
                   : 'bg-emerald-100 text-emerald-800'
@@ -563,28 +565,28 @@ export function CustomerForm() {
                 : 'Tạo mới'}
             </span>
           </div>
-          <p className="truncate text-[10px] text-slate-500">
+          <p className="mt-0.5 truncate text-xs text-slate-500">
             {customerInfo?.public_profile?.page_name
               ? `${channelBadge} · ${customerInfo.public_profile.page_name}`
               : 'Đồng bộ hội thoại Retion'}
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={() => setActiveModal('search')}
             title="Tìm kiếm / Kiểm tra trùng"
-            className="relative inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+            className="widget-pressable relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
           >
             {searchingDuplicates ? (
-              <Loader2 className="h-3 w-3 animate-spin text-orange-600" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-600" />
             ) : (
-              <Search className="h-3 w-3" />
+              <Search className="h-3.5 w-3.5" />
             )}
             <span>Tìm</span>
             {!duplicateDismissed && !editingAccountId && duplicateCount > 0 ? (
-              <span className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white">
                 {duplicateCount}
               </span>
             ) : null}
@@ -594,24 +596,24 @@ export function CustomerForm() {
             type="button"
             onClick={() => setActiveModal('debug')}
             title="Debug Inspector"
-            className="inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100"
+            className="widget-pressable inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
           >
-            <Bug className="h-3 w-3 text-amber-600" />
+            <Bug className="h-3.5 w-3.5 text-amber-600" />
             <span>{debugEvents.length}</span>
           </button>
         </div>
       </header>
 
-      {/* Compact Status / Alert Strip */}
+      {/* Status / Alert Strip */}
       {getflyConfigured === false ||
       resolvingToken ||
       tokenWarning ||
       (!duplicateDismissed && !editingAccountId && duplicateCount > 0) ||
       editingAccountId ? (
-        <div className="shrink-0 space-y-1">
+        <div className="shrink-0 space-y-1.5">
           {getflyConfigured === false ? (
-            <div className="flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] text-red-800">
-              <AlertCircle className="h-3 w-3 shrink-0 text-red-600" />
+            <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
               <span className="truncate">
                 Thiếu <code>GETFLY_BASE_URL</code> / <code>GETFLY_API_KEY</code>
               </span>
@@ -619,14 +621,14 @@ export function CustomerForm() {
           ) : null}
 
           {resolvingToken ? (
-            <div className="flex items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[10px] text-blue-800">
-              <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+            <div className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               <span>Đang tải dữ liệu khách hàng từ Retion...</span>
             </div>
           ) : null}
 
           {tokenWarning ? (
-            <div className="truncate rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] text-amber-900">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-snug text-amber-900">
               {tokenWarning}
             </div>
           ) : null}
@@ -635,10 +637,10 @@ export function CustomerForm() {
             <button
               type="button"
               onClick={() => setActiveModal('search')}
-              className="flex w-full items-center justify-between gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-left text-[10px] font-medium text-amber-950 hover:bg-amber-100"
+              className="widget-pressable flex w-full items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-xs font-medium text-amber-950 hover:bg-amber-100"
             >
-              <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600" />
+              <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                 Tìm thấy {searchPagination.total_record || duplicateCount} KH
                 trùng trên Getfly
               </span>
@@ -647,14 +649,14 @@ export function CustomerForm() {
           ) : null}
 
           {editingAccountId ? (
-            <div className="flex items-center justify-between gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[10px] text-amber-950">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
               <span className="truncate">
                 Đang sửa{' '}
                 <strong className="font-mono">
                   {editingAccountCode ?? editingAccountId}
                 </strong>
               </span>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -669,17 +671,17 @@ export function CustomerForm() {
                       currentManagerName: editingManagerName,
                     })
                   }
-                  className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                  className="widget-pressable inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                 >
-                  <UserCog className="h-2.5 w-2.5" />
+                  <UserCog className="h-3.5 w-3.5" />
                   Đổi PT
                 </button>
                 <button
                   type="button"
                   onClick={handleSwitchBackToCreate}
-                  className="inline-flex items-center gap-0.5 rounded border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-amber-900 hover:bg-amber-100"
+                  className="widget-pressable inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
                 >
-                  <RotateCcw className="h-2.5 w-2.5" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                   Tạo mới
                 </button>
               </div>
@@ -688,24 +690,24 @@ export function CustomerForm() {
         </div>
       ) : null}
 
-      {/* Essential Form Visible Directly in 395 x 300 */}
+      {/* Essential Form Layout */}
       <form
         noValidate
         onSubmit={handleSubmit}
-        className="flex min-h-0 flex-1 flex-col justify-between gap-1.5 rounded-lg border border-slate-200 bg-white p-2.5"
+        className="flex flex-1 flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3"
       >
-        <div className="space-y-1.5">
+        <div className="space-y-3">
           <div>
-            <div className="mb-0.5 flex items-center justify-between">
+            <div className="mb-1 flex items-center justify-between">
               <label
                 htmlFor="account-name"
-                className="text-[10px] font-medium text-slate-700"
+                className="text-xs font-medium text-slate-700"
               >
                 Tên khách hàng <span className="text-red-500">*</span>
               </label>
               {loadingMetadata ? (
-                <span className="inline-flex items-center gap-0.5 text-[9px] text-slate-400">
-                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <Loader2 className="h-3 w-3 animate-spin" />
                   Đang tải
                 </span>
               ) : null}
@@ -719,19 +721,19 @@ export function CustomerForm() {
                 setForm((prev) => ({ ...prev, account_name: e.target.value }))
               }
               placeholder="Họ tên hoặc doanh nghiệp"
-              className={`w-full rounded-md border px-2 py-1 text-xs focus:border-orange-500 focus:outline-none ${
+              className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none ${
                 submitAttempted && !form.account_name.trim()
                   ? 'border-red-400 bg-red-50/40'
-                  : 'border-slate-300'
+                  : 'border-slate-300 bg-white'
               }`}
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label
                 htmlFor="phone-office"
-                className="mb-0.5 block text-[10px] font-medium text-slate-600"
+                className="mb-1 block text-xs font-medium text-slate-700"
               >
                 Số điện thoại{' '}
                 {isCreateMode ? <span className="text-red-500">*</span> : null}
@@ -745,10 +747,10 @@ export function CustomerForm() {
                   setForm((prev) => ({ ...prev, phone_office: e.target.value }))
                 }
                 placeholder="09xxxxxxxx"
-                className={`w-full rounded-md border px-2 py-1 text-xs focus:border-orange-500 focus:outline-none ${
+                className={`w-full rounded-lg border px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none ${
                   isCreateMode && submitAttempted && !form.phone_office.trim()
                     ? 'border-red-400 bg-red-50/40'
-                    : 'border-slate-300'
+                    : 'border-slate-300 bg-white'
                 }`}
               />
             </div>
@@ -756,7 +758,7 @@ export function CustomerForm() {
             <div>
               <label
                 htmlFor="email"
-                className="mb-0.5 block text-[10px] font-medium text-slate-600"
+                className="mb-1 block text-xs font-medium text-slate-700"
               >
                 Email
               </label>
@@ -768,13 +770,13 @@ export function CustomerForm() {
                   setForm((prev) => ({ ...prev, email: e.target.value }))
                 }
                 placeholder="email@domain.com"
-                className="w-full rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-orange-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Quick modal triggers replacing vertical scroll */}
-          <div className="flex flex-wrap items-center gap-1 pt-0.5">
+          {/* Balanced 2x2 quick modal triggers */}
+          <div className="grid grid-cols-2 gap-2 pt-0.5">
             <button
               type="button"
               onClick={() => setActiveModal('campaign')}
@@ -783,33 +785,37 @@ export function CustomerForm() {
                   ? `Chiến dịch: ${selectedCampaign.campaign_name}`
                   : 'Chọn chiến dịch Getfly'
               }
-              className={`inline-flex max-w-[160px] items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${
+              className={`widget-pressable inline-flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium ${
                 selectedCampaign
                   ? 'border-orange-400 bg-orange-50 text-orange-800 hover:bg-orange-100'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50'
               }`}
             >
-              <Megaphone className="h-3 w-3 shrink-0" />
-              <span className="truncate">
-                {selectedCampaign
-                  ? selectedCampaign.campaign_name
-                  : 'Chiến dịch'}
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <Megaphone className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  {selectedCampaign
+                    ? selectedCampaign.campaign_name
+                    : 'Chiến dịch'}
+                </span>
               </span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveModal('details')}
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${
+              className={`widget-pressable inline-flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium ${
                 isCreateMode && submitAttempted && missingDetailsCount > 0
                   ? 'border-red-400 bg-red-50 text-red-800 hover:bg-red-100'
                   : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50'
               }`}
             >
-              <SlidersHorizontal className="h-3 w-3 text-slate-500" />
-              <span>Chi tiết / Vị trí</span>
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                <span className="truncate">Chi tiết / Vị trí</span>
+              </span>
               {isCreateMode && missingDetailsCount > 0 ? (
-                <span className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                <span className="inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
                   {missingDetailsCount}
                 </span>
               ) : null}
@@ -818,26 +824,32 @@ export function CustomerForm() {
             <button
               type="button"
               onClick={() => setActiveModal('contacts')}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
+              className="widget-pressable inline-flex min-w-0 items-center justify-between gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-medium text-slate-700 hover:border-orange-300 hover:bg-orange-50"
             >
-              <Users className="h-3 w-3 text-slate-500" />
-              Liên hệ ({form.contacts.length})
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                <span className="truncate">Liên hệ ({form.contacts.length})</span>
+              </span>
             </button>
 
             {metadata.customFields.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setActiveModal('custom_fields')}
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-medium ${
+                className={`widget-pressable inline-flex min-w-0 items-center justify-between gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium ${
                   isCreateMode && submitAttempted && missingCustomCount > 0
                     ? 'border-red-400 bg-red-50 text-red-800 hover:bg-red-100'
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50'
                 }`}
               >
-                <FileText className="h-3 w-3 text-slate-500" />
-                <span>Tùy chỉnh ({metadata.customFields.length})</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                  <span className="truncate">
+                    Tùy chỉnh ({metadata.customFields.length})
+                  </span>
+                </span>
                 {isCreateMode && missingCustomCount > 0 ? (
-                  <span className="inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                  <span className="inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
                     {missingCustomCount}
                   </span>
                 ) : null}
@@ -846,32 +858,32 @@ export function CustomerForm() {
           </div>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="shrink-0 space-y-2 pt-1">
           {submitError ? (
-            <div className="flex max-h-10 items-start gap-1.5 overflow-y-auto rounded-md border border-red-200 bg-red-50 px-2 py-1 text-[10px] leading-snug text-red-800">
-              <AlertCircle className="mt-0.5 h-3 w-3 shrink-0 text-red-600" />
+            <div className="flex max-h-24 items-start gap-2 overflow-y-auto rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs leading-relaxed text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <span>{submitError}</span>
             </div>
           ) : null}
 
           {submitSuccess ? (
-            <div className="flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] text-emerald-900">
-              <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />
-              <span className="truncate">{submitSuccess}</span>
+            <div className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-relaxed text-emerald-900">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{submitSuccess}</span>
             </div>
           ) : null}
 
           <button
             type="submit"
             disabled={submitting || getflyConfigured === false}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="widget-pressable flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : editingAccountId ? (
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-4 w-4" />
             ) : (
-              <UserPlus className="h-3.5 w-3.5" />
+              <UserPlus className="h-4 w-4" />
             )}
             {editingAccountId
               ? 'Lưu cập nhật Getfly CRM'
@@ -886,8 +898,8 @@ export function CustomerForm() {
         title="Tìm kiếm / Kiểm tra trùng KH"
         onClose={() => setActiveModal(null)}
       >
-        <div className="space-y-2">
-          <div className="flex items-center gap-1.5">
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
             <input
               type="tel"
               value={searchTerm}
@@ -899,7 +911,7 @@ export function CustomerForm() {
                 }
               }}
               placeholder="Nhập số điện thoại..."
-              className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs focus:border-orange-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
             />
             <button
               type="button"
@@ -907,32 +919,32 @@ export function CustomerForm() {
                 !searchTerm.trim() || searchingDuplicates || !getflyConfigured
               }
               onClick={() => handleRunSearch(searchTerm, 1)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+              className="widget-pressable inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
             >
               {searchingDuplicates ? (
-                <Loader2 className="h-3 w-3 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Search className="h-3 w-3" />
+                <Search className="h-4 w-4" />
               )}
               Tìm
             </button>
           </div>
 
           {searchError ? (
-            <div className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-800">
-              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
+            <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <span>{searchError}</span>
             </div>
           ) : null}
 
           {!searchError && duplicateMatches.length === 0 ? (
-            <p className="py-4 text-center text-[11px] text-slate-500">
+            <p className="py-5 text-center text-xs text-slate-500">
               {searchingDuplicates
                 ? 'Đang tìm trên Getfly CRM...'
                 : 'Không có kết quả trùng khớp.'}
             </p>
           ) : duplicateMatches.length > 0 ? (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {duplicateMatches.map((item) => {
                 const isLoading = loadingDetailId === item.account_id;
                 const profileUrl = getflyBaseUrl
@@ -942,30 +954,30 @@ export function CustomerForm() {
                 return (
                   <div
                     key={item.account_id}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-2"
+                    className="rounded-lg border border-slate-200 bg-slate-50 p-2.5"
                   >
-                    <p className="truncate text-xs font-semibold text-slate-900">
+                    <p className="truncate text-sm font-semibold text-slate-900">
                       {item.account_name}
                     </p>
-                    <p className="truncate text-[10px] text-slate-600">
+                    <p className="mt-0.5 truncate text-xs text-slate-600">
                       <span className="font-mono">{item.account_code}</span>
                       {item.phone ? ` · ${item.phone}` : ''}
                       {item.email ? ` · ${item.email}` : ''}
                     </p>
                     {item.manager_user_name ? (
-                      <p className="truncate text-[10px] text-slate-500">
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
                         Phụ trách: {item.manager_user_name}
                       </p>
                     ) : null}
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         disabled={Boolean(loadingDetailId)}
                         onClick={() => void handleLoadForUpdate(item.account_id)}
-                        className="inline-flex items-center gap-1 rounded bg-amber-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                        className="widget-pressable inline-flex items-center gap-1 rounded-md bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
                       >
                         <RefreshCw
-                          className={`h-2.5 w-2.5 ${isLoading ? 'animate-spin' : ''}`}
+                          className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`}
                         />
                         {isLoading ? 'Đang tải...' : 'Cập nhật KH này'}
                       </button>
@@ -980,9 +992,9 @@ export function CustomerForm() {
                             currentManagerName: item.manager_user_name ?? null,
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                        className="widget-pressable inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                       >
-                        <UserCog className="h-2.5 w-2.5" />
+                        <UserCog className="h-3.5 w-3.5" />
                         Đổi PT
                       </button>
                       {profileUrl ? (
@@ -990,10 +1002,10 @@ export function CustomerForm() {
                           href={profileUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-700 hover:bg-slate-100"
+                          className="widget-pressable inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
                         >
                           Mở Getfly
-                          <ExternalLink className="h-2.5 w-2.5" />
+                          <ExternalLink className="h-3 w-3" />
                         </a>
                       ) : null}
                     </div>
@@ -1002,7 +1014,7 @@ export function CustomerForm() {
               })}
 
               {totalPages > 1 ? (
-                <div className="flex items-center justify-between pt-1 text-[10px] text-slate-600">
+                <div className="flex items-center justify-between pt-1 text-xs text-slate-600">
                   <span>
                     Trang {searchPage} / {totalPages} (tối đa{' '}
                     {SEARCH_PAGE_LIMIT}/trang)
@@ -1014,10 +1026,10 @@ export function CustomerForm() {
                       onClick={() =>
                         handleRunSearch(searchTerm, searchPage - 1)
                       }
-                      className="rounded border border-slate-200 p-0.5 hover:bg-slate-100 disabled:opacity-40"
+                      className="widget-pressable rounded-md border border-slate-200 p-1 hover:bg-slate-100 disabled:opacity-40"
                       aria-label="Trang trước"
                     >
-                      <ChevronLeft className="h-3.5 w-3.5" />
+                      <ChevronLeft className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
@@ -1025,10 +1037,10 @@ export function CustomerForm() {
                       onClick={() =>
                         handleRunSearch(searchTerm, searchPage + 1)
                       }
-                      className="rounded border border-slate-200 p-0.5 hover:bg-slate-100 disabled:opacity-40"
+                      className="widget-pressable rounded-md border border-slate-200 p-1 hover:bg-slate-100 disabled:opacity-40"
                       aria-label="Trang sau"
                     >
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      <ChevronRight className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
@@ -1043,7 +1055,7 @@ export function CustomerForm() {
                 setDuplicateDismissed(true);
                 setActiveModal(null);
               }}
-              className="w-full rounded-md border border-slate-200 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-50"
+              className="widget-pressable w-full rounded-lg border border-slate-200 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
             >
               Bỏ qua cảnh báo trùng &amp; tạo mới
             </button>
@@ -1095,16 +1107,16 @@ export function CustomerForm() {
         title="Chi tiết, Vị trí & Nguồn khách"
         onClose={() => setActiveModal(null)}
       >
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {metadata.warnings.length > 0 ? (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-[10px] text-amber-900">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs leading-snug text-amber-900">
               {metadata.warnings.join(' | ')}
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
                 Giới tính
               </label>
               <WidgetSelect
@@ -1122,7 +1134,7 @@ export function CustomerForm() {
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
                 Ngày sinh
               </label>
               <input
@@ -1131,13 +1143,13 @@ export function CustomerForm() {
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, birthday: e.target.value }))
                 }
-                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-slate-700">
               Địa chỉ chi tiết
             </label>
             <input
@@ -1150,7 +1162,7 @@ export function CustomerForm() {
                 }))
               }
               placeholder="Số nhà, đường, phường/xã..."
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
             />
           </div>
 
@@ -1167,7 +1179,7 @@ export function CustomerForm() {
           ) : null}
 
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-slate-700">
               Nguồn khách hàng (Getfly){' '}
               {isCreateMode ? <span className="text-red-500">*</span> : null}
             </label>
@@ -1190,7 +1202,7 @@ export function CustomerForm() {
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-600">
+            <label className="mb-1 block text-xs font-medium text-slate-700">
               Ngành kinh doanh
             </label>
             <WidgetSelect
@@ -1209,10 +1221,10 @@ export function CustomerForm() {
 
           {metadata.types.length > 0 ? (
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
                 Nhóm khách hàng
               </label>
-              <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70 p-2">
+              <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
                 {metadata.types.map((item) => {
                   const selected = form.account_types.includes(
                     item.account_type_id
@@ -1222,7 +1234,7 @@ export function CustomerForm() {
                       key={item.account_type_id}
                       type="button"
                       onClick={() => toggleAccountType(item.account_type_id)}
-                      className={`rounded-full border px-2 py-0.5 text-[10px] transition ${
+                      className={`widget-pressable rounded-full border px-2.5 py-1 text-xs ${
                         selected
                           ? 'border-orange-500 bg-orange-600 font-medium text-white'
                           : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
@@ -1236,9 +1248,9 @@ export function CustomerForm() {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2">
+          <div className="grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-3">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
                 utm_source
               </label>
               <input
@@ -1248,11 +1260,11 @@ export function CustomerForm() {
                   setForm((prev) => ({ ...prev, utm_source: e.target.value }))
                 }
                 placeholder="Facebook / Zalo..."
-                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-600">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
                 utm_campaign
               </label>
               <input
@@ -1262,7 +1274,7 @@ export function CustomerForm() {
                   setForm((prev) => ({ ...prev, utm_campaign: e.target.value }))
                 }
                 placeholder="Ad ID / tên Page"
-                className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
               />
             </div>
           </div>

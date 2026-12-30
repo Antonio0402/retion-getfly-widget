@@ -141,27 +141,43 @@ function extractBearerToken(request: Request): string {
   return match ? match[1].trim() : '';
 }
 
+export interface DevBypassSession {
+  src: 'dev_bypass';
+  iat: number;
+  exp: number;
+}
+
 /**
- * Guards `/api/getfly/*` handlers. Returns the verified session payload on
- * success, or a 401 `NextResponse` with `Cache-Control: no-store`.
+ * Guards `/api/getfly/*` handlers. In `development` (`next dev`), missing or
+ * unverified sessions bypass auth so localhost testing works without a Retion
+ * iframe token. Production and test environments fail closed with 401.
  */
 export function requireWidgetSession(
   request: Request
-): WidgetSessionPayload | NextResponse {
+): WidgetSessionPayload | DevBypassSession | NextResponse {
   const token = extractBearerToken(request);
   const session = token ? verifyWidgetSessionToken(token) : null;
 
-  if (!session) {
-    return NextResponse.json(
-      {
-        ok: false,
-        code: 'UNAUTHORIZED',
-        error:
-          'Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng mở widget từ Retion Chat.',
-      },
-      { status: 401, headers: { 'Cache-Control': 'no-store' } }
-    );
+  if (session) {
+    return session;
   }
 
-  return session;
+  if (process.env.NODE_ENV === 'development') {
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      src: 'dev_bypass',
+      iat: now,
+      exp: now + WIDGET_SESSION_TTL_SECONDS,
+    };
+  }
+
+  return NextResponse.json(
+    {
+      ok: false,
+      code: 'UNAUTHORIZED',
+      error:
+        'Phiên làm việc không hợp lệ hoặc đã hết hạn. Vui lòng mở widget từ Retion Chat.',
+    },
+    { status: 401, headers: { 'Cache-Control': 'no-store' } }
+  );
 }

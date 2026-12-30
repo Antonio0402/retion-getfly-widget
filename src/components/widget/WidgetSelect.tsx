@@ -318,15 +318,15 @@ export function WidgetSelect({
         <button
           type="button"
           onClick={() => handleSelect('')}
-          className="widget-select-option mb-0.5 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[11px] text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          className="widget-select-option mb-0.5 flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-800"
         >
           <span>{placeholder}</span>
-          <span className="text-[10px] text-slate-400">Bỏ chọn</span>
+          <span className="text-[11px] text-slate-400">Bỏ chọn</span>
         </button>
       ) : null}
 
       {filteredOptions.length === 0 ? (
-        <p className="py-4 text-center text-[11px] text-slate-400">
+        <p className="py-5 text-center text-xs text-slate-400">
           Không tìm thấy kết quả phù hợp.
         </p>
       ) : (
@@ -343,7 +343,7 @@ export function WidgetSelect({
               data-option-index={index}
               onMouseEnter={() => setActiveIndex(index)}
               onClick={() => handleSelect(option.value)}
-              className={`widget-select-option flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs ${
+              className={`widget-select-option flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm ${
                 isSelected
                   ? 'bg-orange-50 font-medium text-orange-800'
                   : isActive
@@ -353,7 +353,7 @@ export function WidgetSelect({
             >
               <span className="min-w-0 truncate">{option.label}</span>
               {isSelected ? (
-                <Check className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+                <Check className="h-4 w-4 shrink-0 text-orange-600" />
               ) : null}
             </button>
           );
@@ -367,7 +367,7 @@ export function WidgetSelect({
       ? useSheetPicker
         ? createPortal(
             <div
-              className="widget-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/45 p-1.5"
+              className="widget-modal-backdrop fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/45 p-2"
               onClick={() => closeMenu(true)}
               onMouseDown={stopPortalEvent}
             >
@@ -377,25 +377,25 @@ export function WidgetSelect({
                 aria-modal="true"
                 aria-label={label}
                 onClick={stopPortalEvent}
-                className="widget-select-sheet flex max-h-[calc(100vh-12px)] w-full max-w-[383px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
+                className="widget-select-sheet flex max-h-[calc(100vh-16px)] w-full max-w-md flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl"
               >
-                <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 px-2.5 py-1.5">
-                  <span className="truncate text-xs font-semibold text-slate-800">
+                <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-slate-50 px-3 py-2">
+                  <span className="truncate text-sm font-semibold text-slate-900">
                     {label}
                   </span>
                   <button
                     type="button"
                     aria-label="Đóng"
                     onClick={() => closeMenu(true)}
-                    className="widget-pressable rounded-md p-0.5 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                    className="widget-pressable rounded-md p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
 
-                <div className="shrink-0 border-b border-slate-100 p-2">
+                <div className="shrink-0 border-b border-slate-100 p-2.5">
                   <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       ref={searchInputRef}
                       type="text"
@@ -405,7 +405,7 @@ export function WidgetSelect({
                         setActiveIndex(0);
                       }}
                       placeholder={`Tìm ${label.toLowerCase()}...`}
-                      className="w-full rounded-lg border border-slate-300 py-1 pr-7 pl-7 text-xs text-slate-900 focus:border-orange-500 focus:outline-none"
+                      className="w-full rounded-lg border border-slate-300 py-2 pr-8 pl-8 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
                     />
                     {query ? (
                       <button
@@ -416,9 +416,9 @@ export function WidgetSelect({
                           setActiveIndex(0);
                           searchInputRef.current?.focus();
                         }}
-                        className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
                       >
-                        <X className="h-3 w-3" />
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     ) : null}
                   </div>
@@ -483,7 +483,7 @@ export function WidgetSelect({
             openMenu();
           }
         }}
-        className={`widget-pressable widget-select-trigger flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs focus:border-orange-500 focus:outline-none ${triggerStateClass} ${className}`}
+        className={`widget-pressable widget-select-trigger flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm focus:border-orange-500 focus:outline-none ${triggerStateClass} ${className}`}
       >
         <span
           className={`min-w-0 truncate ${
@@ -493,7 +493,7 @@ export function WidgetSelect({
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 ease-out ${
+          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 ease-out ${
             open ? 'rotate-180 text-orange-500' : ''
           }`}
         />

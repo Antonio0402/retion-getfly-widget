@@ -39,9 +39,9 @@ export function LocationCascader({
   const loadingDistricts = districtsQuery.isFetching && districts.length === 0;
 
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3">
       <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+        <label className="mb-1 block text-xs font-medium text-slate-700">
           Quốc gia{' '}
           {requiredCountry ? <span className="text-red-500">*</span> : null}
         </label>
@@ -66,7 +66,7 @@ export function LocationCascader({
       </div>
 
       <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+        <label className="mb-1 block text-xs font-medium text-slate-700">
           Tỉnh / TP
         </label>
         <WidgetSelect
@@ -89,7 +89,7 @@ export function LocationCascader({
       </div>
 
       <div>
-        <label className="mb-1 block text-[11px] font-medium text-slate-600">
+        <label className="mb-1 block text-xs font-medium text-slate-700">
           Quận / Huyện
         </label>
         <WidgetSelect

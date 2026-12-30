@@ -90,8 +90,43 @@ describe('widget-auth', () => {
     const session = requireWidgetSession(validReq);
     expect(session).not.toBeInstanceOf(Response);
     if (!(session instanceof Response)) {
-      expect(session.org_id).toBe('org-jw');
-      expect(session.page_id).toBe('page-1');
+      expect(session.src).toBe('v2_client_info');
+      if (session.src !== 'dev_bypass') {
+        expect(session.org_id).toBe('org-jw');
+        expect(session.page_id).toBe('page-1');
+      }
     }
+  });
+
+  it('bypasses requireWidgetSession only when NODE_ENV is development', () => {
+    const req = new Request('http://localhost:3000/api/getfly/metadata');
+
+    vi.stubEnv('NODE_ENV', 'development');
+    const devSession = requireWidgetSession(req);
+    expect(devSession).not.toBeInstanceOf(Response);
+    if (!(devSession instanceof Response)) {
+      expect(devSession.src).toBe('dev_bypass');
+    }
+
+    vi.stubEnv('NODE_ENV', 'production');
+    const prodRes = requireWidgetSession(req);
+    expect(prodRes).toBeInstanceOf(Response);
+    if (prodRes instanceof Response) {
+      expect(prodRes.status).toBe(401);
+    }
+
+    vi.unstubAllEnvs();
+  });
+
+  it('rejects a forged bearer token claiming src dev_bypass', () => {
+    const forgedPayload = Buffer.from(
+      JSON.stringify({
+        src: 'dev_bypass',
+        iat: Math.floor(Date.now() / 1000),
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+      'utf8'
+    ).toString('base64url');
+    expect(verifyWidgetSessionToken(`${forgedPayload}.fakesig`)).toBeNull();
   });
 });
